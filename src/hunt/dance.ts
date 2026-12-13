@@ -14,9 +14,9 @@ const mods = import.meta.glob('./char/dances/*.json', { eager: true, import: 'de
 export const DANCES: DanceClip[] = Object.keys(mods).sort().map((k) => mods[k]);
 
 /** empty to full, seconds (each round's santa fills a little faster or slower: URGE_FILL_SEC ± URGE_FILL_VAR) */
-export const URGE_FILL_SEC = 45, URGE_FILL_VAR = 6;
+export const URGE_FILL_SEC = 50, URGE_FILL_VAR = 5;
 /** a dance I let out empties a full gauge in this many seconds (and goes on until I move); the one I could not hold in lasts this long */
-export const DANCE_SEC = 2.8, FORCED_SEC = 5.5;
+export const DANCE_SEC = 10, FORCED_SEC = 8;
 /** a dance that goes on changes to another every this many seconds (two bars of the 120 BPM song) */
 export const DANCE_SWITCH = 4;
 /** a dance that goes on is heard by the kids again every this many seconds */
