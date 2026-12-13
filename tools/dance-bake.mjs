@@ -136,7 +136,7 @@ let ground = Infinity; for (const o of objs) { const p = o.getWorldPosition(new 
 const srcHip = Math.max(1e-6, hipRest.y - ground), scale = SANTA_HIP / srcHip;
 
 const frames = [], hipOff = [];
-const W = {}, wq = new THREE.Quaternion(), pa = new THREE.Vector3(), pb = new THREE.Vector3(), restDir = new THREE.Vector3();
+const W = {}, lastW = {}, lastDir = {}, r0 = new THREE.Quaternion(), dq = new THREE.Quaternion(), wq = new THREE.Quaternion(), pa = new THREE.Vector3(), pb = new THREE.Vector3(), restDir = new THREE.Vector3();
 const n = Math.max(2, Math.round(dur * FPS));
 for (let f = 0; f < n; f++) {
   pose((f / n) * dur);
@@ -147,8 +147,22 @@ for (let f = 0; f < n; f++) {
     else {
       const from = J(m.from); from.getWorldPosition(pa);
       if (m.to) J(m.to).getWorldPosition(pb).sub(pa); else pb.set(0, 1, 0).applyQuaternion(from.getWorldQuaternion(new THREE.Quaternion()));
-      restDir.copy(SP[CHILD[b]]).sub(SP[b]).normalize();
-      wq.setFromUnitVectors(restDir, pb.normalize());
+      pb.normalize();
+      // carried on from the last frame (the turn from its direction then to now), not worked out from rest each time:
+      // a limb pointing nearly opposite its rest (legs up in a freeze, an arm across the chest) has no steady shortest
+      // turn from rest, and the elbow / knee would flip over between two frames
+      restDir.copy(SP[CHILD[b]]).sub(SP[b]).normalize(); r0.setFromUnitVectors(restDir, pb);
+      if (lastW[b]) {
+        wq.setFromUnitVectors(lastDir[b], pb).multiply(lastW[b]);
+        // carried on, the twist about the limb drifts; where the turn from rest is steady (well short of half round)
+        // it is eased back a few degrees a frame to it, so the same pose comes out the same each time round
+        if (restDir.angleTo(pb) < 2.4) {
+          dq.copy(r0).multiply(wq.clone().invert()); if (dq.w < 0) dq.set(-dq.x, -dq.y, -dq.z, -dq.w);
+          const th = 2 * Math.acos(Math.min(1, dq.w)), sn = Math.sqrt(Math.max(0, 1 - dq.w * dq.w));
+          if (th > 1e-4 && sn > 1e-6) { const ax = new THREE.Vector3(dq.x / sn, dq.y / sn, dq.z / sn); wq.premultiply(new THREE.Quaternion().setFromAxisAngle(ax, Math.min(th, 0.14))); }
+        }
+      } else wq.copy(r0);
+      lastW[b] = wq.clone(); lastDir[b] = pb.clone();
     }
     W[b] = wq.clone();
     const par = PARENT[b], pw = par && W[par] ? W[par] : par && !W[par] ? W[PARENT[par]] ?? new THREE.Quaternion() : new THREE.Quaternion();
@@ -164,6 +178,48 @@ if (AMP !== 1) for (let bi = 0; bi < BAKE.length; bi++) {
   for (const q of qs) { const d = q.x * qs[0].x + q.y * qs[0].y + q.z * qs[0].z + q.w * qs[0].w, k = d < 0 ? -1 : 1; mean.set(mean.x + q.x * k, mean.y + q.y * k, mean.z + q.z * k, mean.w + q.w * k); }
   mean.normalize(); const inv = mean.clone().invert();
   qs.forEach((q, fi) => { const d = ampQ(inv.clone().multiply(q)); mean.clone().multiply(d).toArray(frames[fi], bi * 4); });
+}
+// a seamless loop: many clips (a freeze, a footwork run) are not loops, so the jump from the last frame back to the first
+// would show as a snap each time round. Judged by what shows (where his hands, feet and head are), the loop is cut
+// between the two frames that look most alike, and the last few frames blend over into the ones just before its start
+{
+  const ENDS5 = ['handL', 'handR', 'footL', 'footR', 'head'];
+  const look = (F, hip) => {
+    const W = {}, P = {}, q = (n) => { const bi = BAKE.indexOf(n); return bi >= 0 ? new THREE.Quaternion().fromArray(F, bi * 4) : new THREE.Quaternion(); };
+    for (const [n, par] of SANTA) {
+      if (!par) { W[n] = q(n); P[n] = SP[n].clone().add(new THREE.Vector3(...hip)); continue; }
+      W[n] = W[par].clone().multiply(q(n)); P[n] = P[par].clone().add(SP[n].clone().sub(SP[par]).applyQuaternion(W[par]));
+    }
+    return ENDS5.map((k) => P[k]);
+  };
+  const gap = (A, Bp) => Math.max(...A.map((p, k) => p.distanceTo(Bp[k])));
+  const N0 = frames.length, L = frames.map((f, i) => look(f, hipOff[i]));
+  // the loop's ends: b - 1 runs on into a (a in the first third, the loop at least half the clip); a little is counted
+  // for each frame left out, so as much is kept as fits
+  let ba = 0, bb = N0, bd = gap(L[N0 - 1], L[0]);
+  for (let a = 0; a < Math.floor(N0 / 3); a++) for (let b = a + Math.ceil(N0 / 2); b <= N0; b++) {
+    const d = gap(L[b - 1], L[a]) + 0.0005 * (N0 - (b - a));
+    if (d < bd) { bd = d; ba = a; bb = b; }
+  }
+  // the seam blend: every length up to 0.45 s is tried (blending towards the frames before a, or towards the loop's own
+  // first frames, cut off then, when there are none before a); the one whose worst jump between frames is least wins
+  const slerpF = (f, g, k) => { const out = f.slice(), qa = new THREE.Quaternion(), qb = new THREE.Quaternion(); for (let bi = 0; bi < BAKE.length; bi++) { qa.fromArray(f, bi * 4); qb.fromArray(g, bi * 4); qa.slerp(qb, k).toArray(out, bi * 4); } return out; };
+  const build = (X) => {
+    const usePre = ba >= X; let F = frames.slice(ba, bb), H = hipOff.slice(ba, bb).map((h) => h.slice()), pre = frames.slice(ba - X, ba), hPre = hipOff.slice(ba - X, ba);
+    if (!usePre) { pre = F.splice(0, X); hPre = H.splice(0, X); }
+    const m = F.length;
+    for (let i = 0; i < X; i++) {
+      const w = (i + 1) / (X + 1), k = w * w * (3 - 2 * w);
+      F[m - X + i] = slerpF(F[m - X + i], pre[i], k); const h = H[m - X + i]; for (let c = 0; c < 3; c++) h[c] += (hPre[i][c] - h[c]) * k;
+    }
+    let worst = 0; const Lk = F.map((f, i) => look(f, H[i]));
+    for (let i = 0; i < m; i++) worst = Math.max(worst, gap(Lk[i], Lk[(i + 1) % m]));
+    return { F, H, worst };
+  };
+  let best = null, bx = 0;
+  for (let X = 0; X <= Math.min(Math.round(0.45 * FPS), Math.floor((bb - ba) / 4)); X++) { const r = build(X); if (!best || r.worst < best.worst - 1e-4) { best = r; bx = X; } }
+  frames.length = 0; frames.push(...best.F); hipOff.length = 0; hipOff.push(...best.H);
+  console.log(`loop ${ba}..${bb} of ${N0}, ${bx} frames blended at the seam, worst jump ${best.worst.toFixed(3)} m`);
 }
 // on the ground, in place: the santa's legs are short and the rigs differ, so a crouch, a lean or a floor move (hands or
 // head down) can push him under the snow, or leave him floating. Each frame the hips go up or down so the lowest of his
@@ -198,5 +254,6 @@ if (AMP !== 1) for (let bi = 0; bi < BAKE.length; bi++) {
 for (const f of frames) for (let i = 0; i < f.length; i++) f[i] = Math.round(f[i] * 1e4) / 1e4;
 const dir = path.join('src', 'hunt', 'char', 'dances');
 fs.mkdirSync(dir, { recursive: true });
-fs.writeFileSync(path.join(dir, outId + '.json'), JSON.stringify({ id: outId, src: path.basename(file), clip: clipName, amp: AMP, fps: FPS, dur, bones: BAKE, frames, hip: hipOff }));
-console.log(`${outId}: ${n} frames, ${dur.toFixed(2)} s, preset ${Object.keys(PRESETS).find((k) => PRESETS[k] === preset)}, hip scale ${scale.toFixed(2)}`);
+const outDur = frames.length / FPS;
+fs.writeFileSync(path.join(dir, outId + '.json'), JSON.stringify({ id: outId, src: path.basename(file), clip: clipName, amp: AMP, fps: FPS, dur: outDur, bones: BAKE, frames, hip: hipOff }));
+console.log(`${outId}: ${frames.length} frames, ${outDur.toFixed(2)} s, preset ${Object.keys(PRESETS).find((k) => PRESETS[k] === preset)}, hip scale ${scale.toFixed(2)}`);

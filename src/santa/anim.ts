@@ -112,13 +112,15 @@ export function createAnimator(root: THREE.Object3D) {
     charge: 0, chargeS: 0, throwT: -1, throwFrom: 0, scoop: 0, scoopS: 0, stun: 0, stunS: 0, stunT: 0,
     // ledge climb: on / off blend and how far through the climb he is (0 grab .. 1 standing on top)
     climb: 0, climbS: 0, climbK: 0,
-    // a dance over everything else: on / off blend, time into the clip; the one before it (when it changed mid-dance),
-    // its time, and how far the change has blended over (0..1)
-    dance: 0, danceS: 0, danceT: 0, prevT: 0, xf: 1,
+    // a dance over everything else: on / off blend, time into the clip,
+    // and how far the fade after a change of clip has gone (0..1)
+    dance: 0, danceS: 0, danceT: 0, xf: 1,
   };
-  let danceClip: DanceClip | null = null, prevClip: DanceClip | null = null, danceTempo = 1;
-  const dq = Q(), dq2 = Q(), XF_SEC = 0.3;
+  let danceClip: DanceClip | null = null, danceTempo = 1;
+  const dq = Q(), dq2 = Q(), XF_SEC = 0.7;
   const curQ: THREE.Quaternion[] = [], prvQ: THREE.Quaternion[] = [], curH = V(), prvH = V();
+  /** the last dance pose shown (by bone name), and the gap to fade out after a change of clip */
+  const shown = new Map<string, THREE.Quaternion>(), shownH = V(), xfOff = new Map<string, THREE.Quaternion>(), xfOffH = V();
   /** a clip's pose at time t: bone rotations into out (by its bone order), the hips' offset into hip. Played so one loop
    *  takes a whole number of beats (0.5 s at 120 BPM), times danceTempo (the song's BPM / 120), so the steps land on the
    *  song's beat */
@@ -132,16 +134,33 @@ export function createAnimator(root: THREE.Object3D) {
     const ha = c.hip[i], hb = c.hip[j];
     hip.set(ha[0] + (hb[0] - ha[0]) * k, ha[1] + (hb[1] - ha[1]) * k, ha[2] + (hb[2] - ha[2]) * k);
   }
+  /** where to start clip c when it takes over mid-dance: of its beats (the loop is a whole number of them, so any beat
+   *  keeps the steps on the song's beat), the one whose pose is nearest the one he is in now, so the blend is short */
+  function bestStart(c: DanceClip): number {
+    const n = c.frames.length, beats = Math.max(1, Math.round(c.dur / 0.5)), rate = c.fps * danceTempo * (c.dur / (beats * 0.5));
+    let best = 0, bestD = Infinity;
+    for (let k = 0; k < beats; k++) {
+      const f = Math.round(k * n / beats) % n, F = c.frames[f]; let d = 0;
+      c.bones.forEach((name, bi) => { const q = shown.get(name); if (!q) return; const o = bi * 4; d += 1 - Math.abs(q.x * F[o] + q.y * F[o + 1] + q.z * F[o + 2] + q.w * F[o + 3]); });
+      const h = c.hip[f]; d += 2 * Math.hypot(h[0] - shownH.x, h[1] - shownH.y, h[2] - shownH.z);
+      if (d < bestD) { bestD = d; best = f; }
+    }
+    return best / rate;
+  }
   /** the dance on top of the pose apply() just set (springs and fur follow it); a new clip blends in from the last */
   function danceOver() {
     const c = danceClip; if (!c || st.danceS < 0.001) return;
     const w = st.danceS;
     sample(c, st.danceT, curQ, curH);
-    if (prevClip && st.xf < 1) {
-      sample(prevClip, st.prevT, prvQ, prvH); const x = st.xf * st.xf * (3 - 2 * st.xf);
-      for (let bi = 0; bi < c.bones.length; bi++) curQ[bi].copy(prvQ[bi].slerp(curQ[bi], x));
-      curH.lerp(prvH, 1 - x);
+    // a change mid-dance: the gap between the pose he was in and the new clip's (fixed when it changed) fades out over
+    // XF_SEC. Fading a fixed gap never flips over, as blending two moving poses can when they are half a turn apart
+    if (st.xf < 1) {
+      const k = 1 - st.xf * st.xf * (3 - 2 * st.xf);
+      for (let bi = 0; bi < c.bones.length; bi++) { const o = xfOff.get(c.bones[bi]); if (o) curQ[bi].premultiply(dq.identity().slerp(o, k)); }
+      curH.addScaledVector(xfOffH, k);
     }
+    for (let bi = 0; bi < c.bones.length; bi++) (shown.get(c.bones[bi]) ?? shown.set(c.bones[bi], Q()).get(c.bones[bi])!).copy(curQ[bi]);
+    shownH.copy(curH);
     c.bones.forEach((name, bi) => { const b = B[name]; if (b) b.quaternion.slerp(curQ[bi], w); });
     for (const sd of ['L', 'R']) {
       B['foot' + sd].quaternion.slerp(ident, w);
@@ -531,7 +550,7 @@ export function createAnimator(root: THREE.Object3D) {
     st.airA += (airArm - st.airA) * (1 - Math.exp(-dt * (airArm ? 16 : 7)));
     st.vyS += (st.vy / K_JUMP.v0 - st.vyS) * (1 - Math.exp(-dt * 10));
     st.danceS += (st.dance - st.danceS) * (1 - Math.exp(-dt * (st.dance ? 10 : 7)));
-    if (st.danceS > 0.001) { st.danceT += dt; st.prevT += dt; st.xf = Math.min(1, st.xf + dt / XF_SEC); } else if (!st.dance) { danceClip = null; prevClip = null; }
+    if (st.danceS > 0.001) { st.danceT += dt; st.xf = Math.min(1, st.xf + dt / XF_SEC); } else if (!st.dance) { danceClip = null; shown.clear(); }
     evaluate(dt);
     apply();
     danceOver();
@@ -591,8 +610,12 @@ export function createAnimator(root: THREE.Object3D) {
       if (!c) { st.dance = 0; return; }
       if (c !== danceClip || !st.dance) {
         // a change in the middle of a dance blends over from the old clip; a fresh start eases in by danceS
-        if (danceClip && st.dance && st.danceS > 0.5) { prevClip = danceClip; st.prevT = st.danceT; st.xf = 0; } else { prevClip = null; st.xf = 1; }
-        st.danceT = 0;
+        // (from the beat of the new clip nearest the pose he is in, over XF_SEC)
+        if (danceClip && st.dance && st.danceS > 0.5 && shown.size) {
+          st.danceT = bestStart(c); sample(c, st.danceT, prvQ, prvH);
+          c.bones.forEach((name, bi) => { const was = shown.get(name); if (!was) return; const o = (xfOff.get(name) ?? xfOff.set(name, Q()).get(name)!).copy(was).multiply(prvQ[bi].clone().invert()); if (o.w < 0) o.set(-o.x, -o.y, -o.z, -o.w); });
+          xfOffH.copy(shownH).sub(prvH); st.xf = 0;
+        } else { xfOff.clear(); st.xf = 1; st.danceT = 0; }
       }
       danceClip = c; st.dance = 1;
     },
@@ -604,8 +627,8 @@ export function createAnimator(root: THREE.Object3D) {
     reset() {
       Object.assign(st, { time: 0, phase: 0, speed: 0, turn: 0, tpose: 0, tposeTarget: 0, wave: 0, waveT: -1, waveHold: false, blinkT: 2.2, blink: 0, hasPrev: false, jumpY: 0,
         jumpT: -1, landT: -1, crouch: 0, air: 0, airS: 0, airA: 0, vy: 0, vyS: 0, split: 1, extAir: 0, extVy: 0, landK: 1, slide: 0, slideS: 0, hang: 0, hangS: 0,
-        charge: 0, chargeS: 0, throwT: -1, throwFrom: 0, scoop: 0, scoopS: 0, stun: 0, stunS: 0, stunT: 0, climb: 0, climbS: 0, climbK: 0, dance: 0, danceS: 0, danceT: 0, prevT: 0, xf: 1 });
-      danceClip = null; prevClip = null;
+        charge: 0, chargeS: 0, throwT: -1, throwFrom: 0, scoop: 0, scoopS: 0, stun: 0, stunS: 0, stunT: 0, climb: 0, climbS: 0, climbK: 0, dance: 0, danceS: 0, danceT: 0, xf: 1 });
+      danceClip = null; shown.clear(); xfOff.clear();
       rig.body.position.y = 0;
       st.sway.set(0, 0, 0);
       for (const sp of springs) { sp.init = false; sp.bone.quaternion.identity(); }

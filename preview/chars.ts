@@ -98,7 +98,25 @@ function run(a: Animator, secs: number, dt = 1 / 60) { for (let t = 0; t < secs;
     a.reset(); run(a, 0.3); pick(0);
     renderer.setViewport(0, 0, innerWidth - 240, innerHeight); camera.aspect = (innerWidth - 240) / innerHeight; camera.updateProjectionMatrix();
     let last = performance.now();
-    const loop = (now: number) => { const dt = Math.min(0.05, (now - last) / 1000); last = now; a.update(dt); yaw += dt * 0.15; frame(camera, yaw, 3.6, 1.1, 0.6); renderer.render(scene, camera); requestAnimationFrame(loop); };
+    // ?auto: a new dance every 4 s, like the game. ?jerk=<n>: no drawing, n switches simulated at 60 fps; __out.jerk is
+    // the largest jump a hand, foot or head makes per 30 fps frame (metres, measured at 60 fps), around a switch and in the rest
+    if (q.get('jerk')) {
+      const Bn = s.userData.rig.bones as Record<string, THREE.Bone>, prevP = new Map<string, THREE.Vector3>(), dt = 1 / 60;
+      let sw = 0, inSw = 0, rest = 0, worst = '', since = 99; const N = +(q.get('jerk') || 40);
+      a.reset(); run(a, 0.3); let cur = 0; a.setDance(list[cur]); run(a, 1);
+      for (let fr = 0; fr < N * 240; fr++) {
+        if (fr % 240 === 0) { let nx = Math.floor(Math.random() * (list.length - 1)); if (nx >= cur) nx++; const from = list[cur].id; cur = nx; a.setDance(list[cur]); since = 0; worst = from + '>' + list[cur].id; sw++; }
+        a.update(dt); since++;
+        let m = 0, mn = ''; s.updateMatrixWorld(true);
+        for (const n of ['handL', 'handR', 'footL', 'footR', 'head']) { const b = Bn[n]; if (!b) continue; const w = b.getWorldPosition(new THREE.Vector3()); const p = prevP.get(n); if (p) { const d = p.distanceTo(w) * 2; if (d > m) { m = d; mn = n; } } prevP.set(n, w); }
+        if (since < 50) { if (m > inSw) { inSw = m; out.jerkAt = worst + ' ' + mn; } } else if (m > rest) { rest = m; out.restAt = list[cur].id + ' ' + mn; }
+      }
+      out.jerk = { switches: sw, aroundSwitch: +inSw.toFixed(3), inClips: +rest.toFixed(3) };
+      (window as any).__out = out; (window as any).__ready = true; return;
+    }
+    let autoT = 0;
+    const loop = (now: number) => { const dt = Math.min(0.05, (now - last) / 1000); last = now; a.update(dt); yaw += dt * 0.15;
+      if (q.get('auto') && (autoT += dt) >= 4) { autoT -= 4; let nx = Math.floor(Math.random() * (list.length - 1)); if (nx >= cur) nx++; pick(nx); } frame(camera, yaw, 3.6, 1.1, 0.6); renderer.render(scene, camera); requestAnimationFrame(loop); };
     requestAnimationFrame(loop);
   }
   if (SCENE === 'dances') {

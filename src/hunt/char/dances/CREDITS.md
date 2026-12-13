@@ -27,7 +27,10 @@ the hip offset scaled to the santa). The Quaternius ones are CC0 1.0; the small 
 
 Every clip is baked so the lowest of the santa's feet, hands and head is on the ground in every frame (the hips move up
 or down to match) and the hips stay near their spot, so no dance sinks into the snow, floats or wanders off, floor moves
-included. While a santa dances the game moves on to another clip every two bars.
+included. A clip that is not a loop is cut between its two most alike frames and blended across the seam, and limb
+turns are carried from frame to frame, so no elbow or knee flips over; `node tools/dance-check.mjs` prints each clip's
+biggest jump between frames. While a santa dances the game moves on to another clip every two bars, starting it at
+the beat nearest the pose he is in and fading out the difference over 0.7 s.
 
 Mixamo clips: download the FBX from mixamo.com (Without Skin is enough), then
 `blender -b --factory-startup --python tools/fbx-to-glb.py -- <in.fbx> <out.glb>` and

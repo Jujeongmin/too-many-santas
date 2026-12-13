@@ -38,7 +38,7 @@ export function pickDance(last: number, rand: () => number = Math.random): numbe
 /** the dance songs (public/sfx/hunt/dance-song-<n>.ogg / .m4a, cut by tools/song-loop.py): each its own style, a loop
  *  of four bars cut on a downbeat; this is each one's tempo. Every dance picks one at random (not the last one), its
  *  number goes out with the dance, so everyone hears the same, and the dance keeps to its beat */
-export const DANCE_SONG_BPM = [119.98, 119.94, 120.0, 119.96, 120.01, 119.94, 119.99, 172.32, 119.52];
+export const DANCE_SONG_BPM = [120.05, 120.05, 120.08, 120.01, 128.99, 120.01, 120.08, 126.0];
 export const DANCE_SONGS = DANCE_SONG_BPM.length;
 /** how fast the dances play to song n (1 at 120 BPM; a fast song is danced at half time) */
 export const songTempo = (n: number) => { const b = DANCE_SONG_BPM[n % DANCE_SONGS] ?? 120; return (b > 150 ? b / 2 : b) / 120; };

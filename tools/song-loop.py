@@ -7,9 +7,9 @@ import os, subprocess, numpy as np
 FF = os.environ.get('FFMPEG', 'ffmpeg')  # ffmpeg on PATH, or its path here
 SR = 44100
 BARS = 4
-SONGS = [  # measured 2026-12-12 (onset autocorrelation and the low end per beat)
-    (120.0, 0.405, 1), (120.05, 0.177, 0), (120.0, 0.198, 1), (120.0, 0.282, 1), (120.0, 0.066, 1),
-    (120.0, 0.246, 0), (120.0, 0.285, 0), (172.25, 0.321, 3), (120.0, 0.015, 1),
+SONGS = [  # measured 2026-12-13 (onset autocorrelation and the low end per beat): no Christmas, party dance styles
+    (120.0, 0.462, 0), (120.0, 0.141, 3), (120.0, 0.276, 2), (120.0, 0.303, 2),
+    (129.0, 0.390, 1), (120.0, 0.204, 2), (120.0, 0.003, 2), (126.05, 0.321, 1),
 ]
 def load(path):
     out = subprocess.run([FF, '-v', 'quiet', '-i', path, '-ac', '1', '-ar', str(SR), '-f', 'f32le', '-'], capture_output=True, check=True).stdout
@@ -23,7 +23,7 @@ for n, (bpm, ph, db) in enumerate(SONGS):
     beats = BARS * 4
     # the period whose loop lines up best: the onsets over two bars after the start against those after the end
     best = None
-    for b in np.arange(bpm * 0.996, bpm * 1.004, bpm * 0.0001):
+    for b in np.arange(bpm * 0.99, bpm * 1.01, bpm * 0.0001):
         P = 60 / b; s = ph + (db + 4) * P; L = beats * P
         i, j, w = int(s * SR / hop), int((s + L) * SR / hop), int(8 * P * SR / hop)
         if (s + L) * SR / hop + w >= len(o): continue
