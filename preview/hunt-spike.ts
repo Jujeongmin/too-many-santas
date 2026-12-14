@@ -332,7 +332,7 @@ const sampleGain = (name: string) => GAIN[name] ?? (name.endsWith('-work') ? 0.4
 const sampleBuf: Record<string, AudioBuffer> = {};
 /** made and woken on any gesture (iOS: touchend and click count, touchstart may not; after a call or alarm the
  *  context is 'interrupted', not 'suspended', so anything but running is resumed) */
-const bgm = new Audio(); let bgmGain: GainNode; const BGM_VOL = 0.32;
+const bgm = new Audio(); let bgmGain: GainNode, bgmSongDuck: GainNode | null = null; const BGM_VOL = 0.24;
 /** every sound ships as Ogg Vorbis and as AAC (tools/m4a.py): Safari before 18.4 (iOS too) cannot decode Vorbis */
 const AX = bgm.canPlayType('audio/ogg; codecs="vorbis"') ? 'ogg' : 'm4a';
 // the music starts buffering with the page (crossOrigin before src), not at the first tap
@@ -373,7 +373,8 @@ function audio() {
   // music: a two-minute VARCO track streamed (decoded it would be ~45 MB), through town so a freeze ducks it too.
   // Its level is a GainNode: iOS ignores <audio>.volume
   bgmGain = ac.createGain(); bgmGain.gain.value = BGM_VOL; musicDuck = ac.createGain(); musicBus = ac.createGain(); musicBus.gain.value = vol.music; musicBus.connect(ac.destination);
-  ac.createMediaElementSource(bgm).connect(bgmGain).connect(musicDuck).connect(musicBus);
+  bgmSongDuck = ac.createGain(); // a dance song I hear pushes the music down under it (songsSweep)
+  ac.createMediaElementSource(bgm).connect(bgmGain).connect(bgmSongDuck).connect(musicDuck).connect(musicBus);
   bgm.play().catch(() => {});
 }
 for (const ev of ['pointerdown', 'touchend', 'click', 'keydown']) addEventListener(ev, audio, { passive: true });
@@ -426,7 +427,14 @@ function songGet(n: number): AudioBuffer | undefined {
   return undefined;
 }
 /** a song whose body was not seen this frame (gone, hidden, left the game) stops: nothing plays on with no one there */
-function songsSweep() { for (const [k, o] of songs) if (o.seen !== songFrame) songStop(k); songFrame++; }
+function songsSweep() {
+  let near = 0;
+  for (const [k, o] of songs) { if (o.seen !== songFrame) songStop(k); else near = Math.max(near, o.g.gain.value); }
+  songFrame++;
+  // the music steps back while a dance song is heard (down to 35% for one at full), so the song carries
+  const duck = 1 - 0.65 * Math.min(1, near / 0.9);
+  if (ac && bgmSongDuck && Math.abs(bgmSongDuck.gain.value - duck) > 0.02) bgmSongDuck.gain.setTargetAtTime(duck, ac.currentTime, 0.25);
+}
 function songStop(key: THREE.Object3D) {
   const o = songs.get(key); if (!o || !ac) return; songs.delete(key);
   const t = ac.currentTime; o.g.gain.cancelScheduledValues(t); o.g.gain.setValueAtTime(o.g.gain.value, t); o.g.gain.linearRampToValueAtTime(0, t + 0.25);
@@ -445,7 +453,7 @@ function danceSong(key: THREE.Object3D, dancing: boolean, loud: boolean, mine: b
   o.seen = songFrame;
   o.p.positionX.value = x; o.p.positionY.value = y + 1; o.p.positionZ.value = z;
   const d = Math.hypot(x - cam.position.x, z - cam.position.z), far = !mine && !loud ? Math.min(1, Math.max(0, (DANCE_HEAR - d) / 3)) : 1;
-  o.g.gain.value = (mine ? 0.65 : 0.55) * (loud ? 1.3 : 0.85) * far; // the loops are cut to the same peak
+  o.g.gain.value = (mine ? 0.95 : 0.8) * (loud ? 1.15 : 0.9) * far; // the loops are cut to the same peak
 }
 function songsStop() { for (const k of [...songs.keys()]) songStop(k); }
 
