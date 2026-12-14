@@ -5,6 +5,7 @@ import { makeTown, floorAt, filled, rng } from '../src/town/world.ts';
 import { buildTown } from '../src/town/build.ts';
 import { Player } from '../src/town/player.ts';
 import { Input } from '../src/town/input.ts';
+import { makeEdgeWall } from '../src/hunt/edgeWall.ts';
 import { buildSky } from '../src/render/sky.ts';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { loadSantaData } from '../src/game/actors.ts';
@@ -1431,7 +1432,12 @@ $('hFriend').addEventListener('click', () => { audio(); friendMsg.textContent = 
 $('hSolo').addEventListener('click', () => { audio(); if (startBusy) return; leaveHub(); startSolo(); });
 $('hRank').addEventListener('click', () => { audio(); showRank(); });
 $('hWave').addEventListener('click', () => { audio(); hubWave(); });
-input.button($('hDance'), 'dance'); $('hDance').addEventListener('click', () => { audio(); input.press('dance'); }); // touch: the press; mouse: the click
+// touch: the press on touchstart; mouse: the click. A phone still sends a click after a short tap, and that second
+// press stopped the dance it had just started (only a long press, which sends no click, kept it): a click that comes
+// right after a touch is that same tap.
+let hDanceTouch = 0;
+input.button($('hDance'), 'dance'); $('hDance').addEventListener('touchstart', () => { hDanceTouch = performance.now(); audio(); }, { passive: true });
+$('hDance').addEventListener('click', () => { if (performance.now() - hDanceTouch < 1500) return; audio(); input.press('dance'); });
 // follow the maker: the Verse8 page opens its own follow dialog for a message from the game frame (no like: the page
 // takes no message for that). Shown only inside the Verse8 page, and not again once its dialog says I follow.
 if (window.parent !== window && localStorage.getItem('hunt-followed') !== '1') document.body.classList.add('v8');
@@ -1637,6 +1643,8 @@ let myKStepT = 0;
 const landed = (me: Body) => (player.events.some((e) => e.e === 'land') && !frozen(me) ? 0.3 : 0);
 /** the town's edge: a little past the outer streets and no further (the snow field beyond is scenery) */
 const FENCE_LO = LO - FENCE_PAD, FENCE_HI = HI + FENCE_PAD;
+/** the fence, seen: frosted ice that frosts over near me (src/hunt/edgeWall.ts) */
+const edgeWall = makeEdgeWall(FENCE_LO, FENCE_HI); scene.add(edgeWall.mesh);
 function fence() {
   if (player.x < FENCE_LO) { player.x = FENCE_LO; player.vx = Math.max(0, player.vx); } else if (player.x > FENCE_HI) { player.x = FENCE_HI; player.vx = Math.min(0, player.vx); }
   if (player.z < FENCE_LO) { player.z = FENCE_LO; player.vz = Math.max(0, player.vz); } else if (player.z > FENCE_HI) { player.z = FENCE_HI; player.vz = Math.min(0, player.vz); }
@@ -1936,6 +1944,7 @@ function frame(now: number) {
   townBells();
   if (ac) { const l = ac.listener; l.positionX.value = cam.position.x; l.positionY.value = cam.position.y; l.positionZ.value = cam.position.z; l.forwardX.value = fx; l.forwardY.value = 0; l.forwardZ.value = fz; }
   sky.update(T, cam); view.update(T, cam);
+  edgeWall.update(player.x, player.z, performance.now() / 1000);
   if (!mg.isOpen) renderer.render(scene, cam); // the window covers the town (a 3D minigame draws its own scene)
 }
 requestAnimationFrame(frame);
