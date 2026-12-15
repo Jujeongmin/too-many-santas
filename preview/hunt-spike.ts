@@ -1676,8 +1676,9 @@ function mySteps(dt: number, me: Body) {
 let myKStepT = 0;
 /** a landing thumps like a bot's (0.3), except inside a freeze where bots land silently too */
 const landed = (me: Body) => (player.events.some((e) => e.e === 'land') && !frozen(me) ? 0.3 : 0);
-/** the town's edge: a little past the outer streets and no further (the snow field beyond is scenery) */
-const FENCE_LO = LO - FENCE_PAD, FENCE_HI = HI + FENCE_PAD;
+/** the town's edge: west and north a strip of the snow field past the outer street; east and south the far kerb of the
+ * outer street, since the town's other blocks start there (houses from x 29, z 32: a wall further out would cut them) */
+const FENCE_LO = LO - FENCE_PAD, FENCE_HI = HI + 4;
 /** the fence, seen: frosted ice that frosts over near me (src/hunt/edgeWall.ts) */
 const edgeWall = makeEdgeWall(FENCE_LO, FENCE_HI); scene.add(edgeWall.mesh);
 function fence() {
@@ -1840,13 +1841,16 @@ let pracMis0 = 0, pracFreezeAt = -1, pracFreezeEnd = -99, pracTold = -99;
 /** the glowing ring to walk to (made once for the page) */
 const pracRing = new THREE.Mesh(new THREE.RingGeometry(0.95, 1.35, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffd35a, transparent: true, opacity: 0.85, depthWrite: false }));
 pracRing.visible = false; pracRing.renderOrder = 4; scene.add(pracRing);
-// the way there, on the ground: a line of glowing dots from my feet to the step's goal (the ring, the task, the tree),
-// a wave of light running along it towards the goal. One instanced mesh, made once for the page
-const PATH_MAX = 90, PATH_GAP = 0.9;
-const pathDots = new THREE.InstancedMesh(new THREE.CircleGeometry(0.26, 18).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffb21e, transparent: true, opacity: 0.95, depthWrite: false, toneMapped: false, fog: false }), PATH_MAX);
-pathDots.count = 0; pathDots.renderOrder = 4; pathDots.frustumCulled = false; scene.add(pathDots);
-const pathPts: { x: number; y: number; z: number }[] = [], PM = new THREE.Matrix4(), PQ = new THREE.Quaternion(), PS = new THREE.Vector3(), PV = new THREE.Vector3();
-let pathAt = -99, pathFrom = { x: 1e9, z: 1e9 };
+// which way to go, on the ground: three glowing chevrons just ahead of my feet, pointing straight at the step's goal
+// (the ring, the task, the tree, a santa to hit), a light running through them. One instanced mesh, made once
+const pathDots = (() => {
+  const sh = new THREE.Shape(); // a flat chevron pointing along +z
+  sh.moveTo(0, 0.32); sh.lineTo(0.42, -0.08); sh.lineTo(0.28, -0.22); sh.lineTo(0, 0.06); sh.lineTo(-0.28, -0.22); sh.lineTo(-0.42, -0.08); sh.closePath();
+  const g = new THREE.ShapeGeometry(sh).rotateX(Math.PI / 2); // the shape's y becomes the ground's z
+  const m = new THREE.InstancedMesh(g, new THREE.MeshBasicMaterial({ color: 0xffb21e, transparent: true, opacity: 0.95, depthWrite: false, toneMapped: false, fog: false, side: THREE.DoubleSide }), 3);
+  m.count = 0; m.renderOrder = 4; m.frustumCulled = false; scene.add(m); return m;
+})();
+const PM = new THREE.Matrix4(), PQ = new THREE.Quaternion(), PS = new THREE.Vector3(), PV = new THREE.Vector3(), PY = new THREE.Vector3(0, 1, 0);
 /** where the current practice step wants me to go, if anywhere */
 function pracGoal(): { x: number; z: number; near?: number } | null {
   if (!prac) return null;
@@ -1858,30 +1862,18 @@ function pracGoal(): { x: number; z: number; near?: number } | null {
   if (s === 'kcatch' && pracReal) return { x: pracReal.x, z: pracReal.z, near: 6 };
   return null;
 }
-/** lay the dots along the way (re-laid twice a second, or when I have moved a metre) and run the light along them */
+/** the chevrons: ahead of me towards the goal, gone when I am there or in a mission window */
 function pracPath(now: number) {
-  const g = pracGoal();
-  if (!g || mg.isOpen || Math.hypot(g.x - player.x, g.z - player.z) < (g.near ?? 2.2)) { pathDots.count = 0; return; }
-  if (now - pathAt > 500 || Math.hypot(player.x - pathFrom.x, player.z - pathFrom.z) > 1) {
-    pathAt = now; pathFrom = { x: player.x, z: player.z }; pathPts.length = 0;
-    const way = [{ x: player.x, z: player.z }, ...goTo({ x: player.x, z: player.z }, g.x, g.z)];
-    let left = 1.2; // the first dot a little ahead of my feet
-    for (let i = 1; i < way.length && pathPts.length < PATH_MAX; i++) {
-      const a = way[i - 1], b = way[i], L = Math.hypot(b.x - a.x, b.z - a.z);
-      for (let d = left; d < L && pathPts.length < PATH_MAX; d += PATH_GAP) {
-        const x = a.x + (b.x - a.x) * d / L, z = a.z + (b.z - a.z) * d / L;
-        if (Math.hypot(g.x - x, g.z - z) < (g.near ? g.near - 1 : 1.4)) break; // stop at the goal's edge (a santa: where a throw reaches)
-        pathPts.push({ x, y: floorAt(town, x, z, 0.3) + 0.05, z });
-      }
-      left = left >= L ? left - L : left + Math.ceil((L - left) / PATH_GAP) * PATH_GAP - L; // the next dot keeps the spacing over the corner
-    }
+  const g = pracGoal(), d = g ? Math.hypot(g.x - player.x, g.z - player.z) : 0;
+  if (!g || mg.isOpen || d < (g.near ?? 2.2)) { pathDots.count = 0; return; }
+  const dx = (g.x - player.x) / d, dz = (g.z - player.z) / d, t = now / 1000;
+  PQ.setFromAxisAngle(PY, Math.atan2(dx, dz));
+  for (let i = 0; i < 3; i++) {
+    const r = 1.5 + i * 0.75, x = player.x + dx * r, z = player.z + dz * r;
+    PS.setScalar(0.85 + 0.3 * Math.max(0, Math.sin(t * 5 - i * 1.1))); // the light runs outward, towards the goal
+    PM.compose(PV.set(x, floorAt(town, x, z, player.y + 0.5) + 0.06, z), PQ, PS); pathDots.setMatrixAt(i, PM);
   }
-  const t = now / 1000;
-  for (let i = 0; i < pathPts.length; i++) {
-    const p = pathPts[i], w = 0.75 + 0.45 * Math.max(0, Math.sin(i * 0.55 - t * 5)); // the wave runs towards the goal
-    PS.setScalar(w); PM.compose(PV.set(p.x, p.y, p.z), PQ, PS); pathDots.setMatrixAt(i, PM);
-  }
-  pathDots.count = pathPts.length; pathDots.instanceMatrix.needsUpdate = true;
+  pathDots.count = 3; pathDots.instanceMatrix.needsUpdate = true;
 }
 const PRAC_ICON: Record<string, string> = { move: 'role-santa', mission: 'm-wrap', blend: 'role-kid', dance: 'role-santa', freeze: 't-whistle', star: 'm-star', kmove: 'role-kid', kbot: 't-snowball', kwhistle: 't-whistle', kcatch: 't-snowball' };
 const open2 = (x: number, z: number) => floorAt(town, x, z, 0) < 0.3 && !blocked(x, z, 0);

@@ -106,7 +106,7 @@ const ko: Words = {
   practice: { skip: '연습 건너뛰기', santa: '산타 연습', kid: '꼬마 연습', nudge: '여기서 연습!',
     steps: {
       move: (t, k) => t ? '왼쪽을 끌어 <b>빛나는 원</b>까지 걸어가요.' : `${k('W')}${k('A')}${k('S')}${k('D')}로 <b>빛나는 원</b>까지 걸어가요.`,
-      mission: (t, k) => t ? '바닥의 빛나는 길을 따라가 <b>선물 일</b>을 해요. 가까이 가서 <b>일하기</b>.' : `바닥의 빛나는 길을 따라가 <b>선물 일</b>을 해요. 가까이 가서 ${k('E')}.`,
+      mission: (t, k) => t ? '바닥의 화살표를 따라가 <b>선물 일</b>을 해요. 가까이 가서 <b>일하기</b>.' : `바닥의 화살표를 따라가 <b>선물 일</b>을 해요. 가까이 가서 ${k('E')}.`,
       blend: (t, k) => t ? '꼬마가 다가와요. 스틱을 끝까지 밀지 말고 다른 산타처럼 <b>걸어요</b>. 뛰면 수상해 보여요.' : `꼬마가 다가와요. ${k('Shift')} 없이 다른 산타처럼 <b>걸어요</b>. 뛰면 수상해 보여요.`,
       dance: (t, k) => t ? '노래가 들리면 <b>춤 게이지</b>가 차요. 꼬마가 안 볼 때 <b>춤</b>을 눌러 몰래 비워요.' : `노래가 들리면 <b>춤 게이지</b>가 차요. 꼬마가 안 볼 때 ${k('G')}로 몰래 비워요.`,
       freeze: () => '호루라기! 모두 <b>멈춰요</b>. 움직이면 눈 밟는 소리에 들켜요.',
@@ -174,7 +174,7 @@ const en: Words = {
   practice: { skip: 'Skip practice', santa: 'Santa practice', kid: 'Kid practice', nudge: 'Practise here!',
     steps: {
       move: (t, k) => t ? 'Drag on the left to walk to the <b>glowing ring</b>.' : `Walk to the <b>glowing ring</b> with ${k('W')}${k('A')}${k('S')}${k('D')}.`,
-      mission: (t, k) => t ? 'Follow the glowing path and do the <b>present job</b>: get close and tap <b>Work</b>.' : `Follow the glowing path and do the <b>present job</b>: get close and press ${k('E')}.`,
+      mission: (t, k) => t ? 'Follow the arrows on the ground and do the <b>present job</b>: get close and tap <b>Work</b>.' : `Follow the arrows on the ground and do the <b>present job</b>: get close and press ${k('E')}.`,
       blend: (t, k) => t ? 'A kid is coming. Don’t push the stick all the way: <b>walk</b> like the other Santas. Running looks fishy.' : `A kid is coming. <b>Walk</b> like the other Santas, no ${k('Shift')}. Running looks fishy.`,
       dance: (t, k) => t ? 'Music fills the <b>dance gauge</b>. When no kid is looking, tap <b>Dance</b> to empty it.' : `Music fills the <b>dance gauge</b>. When no kid is looking, press ${k('G')} to empty it.`,
       freeze: () => 'Whistle! Everyone <b>freezes</b>. Move and the snow crunches.',
@@ -242,7 +242,7 @@ const ja: Words = {
   practice: { skip: '練習をスキップ', santa: 'サンタの練習', kid: '子どもの練習', nudge: 'ここで練習！',
     steps: {
       move: (t, k) => t ? '左側をドラッグして<b>光る輪</b>まで歩こう。' : `${k('W')}${k('A')}${k('S')}${k('D')}で<b>光る輪</b>まで歩こう。`,
-      mission: (t, k) => t ? '光る道をたどって<b>プレゼントの仕事</b>をしよう。近づいて<b>仕事</b>。' : `光る道をたどって<b>プレゼントの仕事</b>をしよう。近づいて ${k('E')}。`,
+      mission: (t, k) => t ? '足もとの矢印について行って<b>プレゼントの仕事</b>をしよう。近づいて<b>仕事</b>。' : `足もとの矢印について行って<b>プレゼントの仕事</b>をしよう。近づいて ${k('E')}。`,
       blend: (t, k) => t ? '子どもが来るよ。スティックを倒しきらずに、ほかのサンタみたいに<b>歩こう</b>。走るとあやしい。' : `子どもが来るよ。${k('Shift')}を使わず、ほかのサンタみたいに<b>歩こう</b>。走るとあやしい。`,
       dance: (t, k) => t ? '音楽で<b>ダンスゲージ</b>がたまる。子どもが見ていない時に<b>ダンス</b>で減らそう。' : `音楽で<b>ダンスゲージ</b>がたまる。子どもが見ていない時に ${k('G')} で減らそう。`,
       freeze: () => '笛だ！みんな<b>止まる</b>。動くと雪をふむ音でバレるよ。',

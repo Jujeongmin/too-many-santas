@@ -2,8 +2,7 @@ import * as THREE from 'three';
 
 /**
  * The town's edge, made visible: a curtain of frosted ice standing where the player is stopped (the fence square).
- * Only the ice near me shows (from afar it would cut through the houses that stand on the edge): walking up to it,
- * it frosts over (crossed frost lines like on a window pane, snowflake glints, soft streaks fading upward), so the
+ * From afar it is a faint veil (so the town's bounds read at a glance); walking up to it it frosts over (crossed frost lines like on a window pane, snowflake glints, soft streaks fading upward), so the
  * stop reads as a wall and not as a bug. One mesh, one material, made once for the page and never disposed.
  */
 export function makeEdgeWall(lo: number, hi: number, height = 4.2) {
@@ -22,12 +21,12 @@ export function makeEdgeWall(lo: number, hi: number, height = 4.2) {
 
   const mat = new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false,
-    uniforms: { uMe: { value: new THREE.Vector2(9999, 9999) }, uT: { value: 0 } },
+    uniforms: { uMe: { value: new THREE.Vector2(9999, 9999) }, uT: { value: 0 }, uFar: { value: 0.6 } },
     vertexShader: /* glsl */ `
       varying vec2 vUv; varying vec3 vW;
       void main() { vUv = uv; vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
     fragmentShader: /* glsl */ `
-      uniform vec2 uMe; uniform float uT;
+      uniform vec2 uMe; uniform float uT; uniform float uFar;
       varying vec2 vUv; varying vec3 vW;
       float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
       void main() {
@@ -41,7 +40,8 @@ export function makeEdgeWall(lo: number, hi: number, height = 4.2) {
         // frost crystals: two sets of thin diagonal lines that cross, like ice on a window pane
         float d1 = abs(fract((u + v * 4.2) * 0.9) - 0.5), d2 = abs(fract((u - v * 4.2) * 0.9) - 0.5);
         float lace = (smoothstep(0.035, 0.0, d1) + smoothstep(0.035, 0.0, d2)) * (1.0 - smoothstep(0.2, 0.75, v));
-        float a = near * (fade * 0.42 * streak + lace * 0.35 + star * 0.8 * fade);
+        float vis = mix(uFar, 1.0, near); // a faint veil from afar, the full frost close by
+        float a = vis * (fade * 0.42 * streak + lace * 0.35 + star * 0.8 * fade);
         vec3 col = mix(vec3(0.55, 0.76, 1.0), vec3(0.95, 0.98, 1.0), clamp(star + lace * 0.6, 0.0, 1.0));
         if (a < 0.004) discard;
         gl_FragColor = vec4(col, a);
