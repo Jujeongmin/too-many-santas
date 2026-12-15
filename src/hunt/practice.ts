@@ -20,7 +20,7 @@ export interface PracticeCtx {
 }
 
 const DONE: Record<PracticeStep, (c: PracticeCtx) => boolean> = {
-  move: (c) => c.walked >= 8, mission: (c) => c.missions >= 1, blend: (c) => c.blendT >= 8, dance: (c) => c.danced && c.urge < 20,
+  move: (c) => c.walked >= 8, mission: (c) => c.missions >= 1, blend: (c) => c.blendT >= 4, dance: (c) => c.danced && c.urge < 20,
   freeze: (c) => c.frozenOk, star: (c) => c.starUp,
   kmove: (c) => c.walked >= 8, kbot: (c) => c.botHit, kwhistle: (c) => c.whistled, kcatch: (c) => c.caught, done: () => false,
 };

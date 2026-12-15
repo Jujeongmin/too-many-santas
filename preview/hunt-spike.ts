@@ -1920,6 +1920,7 @@ function pracStep() {
     for (const q of spots) { if (q.kind === 'tree' || q.y > 0.5) continue; const d = Math.hypot(q.x - me.x, q.z - me.z) + (q.kind === 'wrap' ? 0 : 12); if (d < bd) { bd = d; best = q; } }
     tasks = best ? [best] : []; taskDone.clear(); renderTasks(); pracMis0 = missionsDone;
   }
+  if (s === 'blend' && kids[0]) { const k = kids[0], p = spotNear(player.x, player.z, 11, input.yaw); k.x = p.x; k.z = p.z; k.path = []; } // the kid comes from just ahead, not across town
   if (s === 'dance') urge = 85;
   if (s === 'freeze') { pracFreezeAt = -1; pracFreezeEnd = -99; myDance = null; }
   if (s === 'star') { meter = 100; renderTasks(); treeShow(); }
@@ -1937,7 +1938,7 @@ function pracTick(dt: number) {
   if ((s === 'move' || s === 'kmove') && Math.hypot(player.x - pracRing.position.x, player.z - pracRing.position.z) < 1.6) pc.walked = 8;
   pc.missions = missionsDone - pracMis0; pc.urge = urge;
   if (s === 'dance' && myDance) pc.danced = true;
-  if (s === 'blend' && me) { const ai = kids[0]; if (ai && Math.hypot(ai.x - me.x, ai.z - me.z) < 9 && me.speed < 5.2) pc.blendT += dt; }
+  if (s === 'blend' && me) { const ai = kids[0]; if (ai && Math.hypot(ai.x - me.x, ai.z - me.z) < 12 && me.speed < 5.2) pc.blendT += dt; }
   if (s === 'freeze' && pracFreezeAt >= 0 && !freezes.length) { // the whistle is over: still all through, or heard moving (then again)
     if (myTold === pracTold) pc.frozenOk = true; else { pracFreezeAt = -1; pracFreezeEnd = T; }
   }
