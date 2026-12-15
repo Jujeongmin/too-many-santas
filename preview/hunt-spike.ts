@@ -1462,9 +1462,9 @@ function hubTick(dt: number) {
 function hubWave() { if (!hubMode || phase !== 'lobby') return; const me = bodies[realSlot]; if (!me) return; me.anim.wave(); myWaves++; }
 /** a friends' room did not work out: back in the lobby with the friends card open and why */
 function friendFail(msg: string, fromHub: boolean) { if (fromHub) { enterHub(); startEl.classList.add('show', 'friends'); } friendMsg.textContent = msg; }
-$('hStart').addEventListener('click', () => { audio(); if (!startBusy && hubMode) startOnline(); });
+$('hStart').addEventListener('click', () => { audio(); whenWarm(() => { if (!startBusy && hubMode) startOnline(); }); });
 $('hFriend').addEventListener('click', () => { audio(); friendMsg.textContent = ''; codeIn.value = ''; startEl.classList.add('show', 'friends'); });
-$('hSolo').addEventListener('click', () => { audio(); if (startBusy) return; if (!seen('hunt-practice')) { startPractice(); return; } leaveHub(); startSolo(); });
+$('hSolo').addEventListener('click', () => { audio(); whenWarm(() => { if (startBusy || !hubMode) return; if (!seen('hunt-practice')) { startPractice(); return; } leaveHub(); startSolo(); }); });
 $('hRank').addEventListener('click', () => { audio(); showRank(); });
 $('hWave').addEventListener('click', () => { audio(); hubWave(); });
 // touch: the press on touchstart; mouse: the click. A phone still sends a click after a short tap, and that second
@@ -1759,12 +1759,13 @@ const kept = new Set<object>();
 function keepPrograms() { for (const p of renderer.info.programs ?? []) if (!kept.has(p)) { kept.add(p); (p as unknown as { usedTimes: number }).usedTimes++; } }
 async function preload() {
   // 40..100: the bodies (each quick), the shaders (long: the town's first, then the bodies'), the mission windows
-  const steps = MAX_BODIES + MAX_KIDS + KINDS.length + 4; let done = 0;
+  const steps = MAX_BODIES + MAX_KIDS + 3; let done = 0;
   const at = (n: number) => 40 + n / steps * 60;
   const tick = async (what: keyof typeof W.boot, ahead = 1) => { done++; bootTo(at(done), at(done + ahead), what); await bootFrame(); };
   for (const n of [...SAMPLES, 'town-amb', 'fire']) { const u = `sfx/hunt/${n}.${AX}`; fetched.set(u, fetch(u).then((r) => r.arrayBuffer())); }
   const pics = Promise.all(PICS.map((n) => { const im = new Image(); im.src = `ui/hunt/${n}.webp`; return im.decode().catch(() => {}); }));
-  for (let s = 0; s < MAX_BODIES; s++) { const pl = plushPool[s] ?? (plushPool[s] = plushSanta()); pl.root.visible = false; await tick('santas'); }
+  // four bodies a frame (each is ~20 ms of work; one a frame spent most of the time waiting for frames)
+  for (let s = 0; s < MAX_BODIES; s++) { const pl = plushPool[s] ?? (plushPool[s] = plushSanta()); pl.root.visible = false; done++; if (s % 4 === 3 || s === MAX_BODIES - 1) { done--; await tick('santas'); } }
   for (let i = 0; i < MAX_KIDS; i++) { const k = kidMesh(i); scene.remove(k.root); await tick('kids'); }
   // shaders: show every body (and a far santa's coarse body) far out of sight for one compile, then hide them again
   const shown: THREE.Object3D[] = [];
@@ -1784,19 +1785,28 @@ async function preload() {
   for (const o of shown) o.visible = false;
   for (const k of kidPool) { scene.remove(k.root); k.root.visible = true; } // out of the scene is out of sight; a round adds them back as they are
   await tick('light');
-  // each mission window once, unseen (it draws with the game's renderer, so it compiles and uploads here)
-  document.body.classList.add('warm');
-  for (const [i, k] of KINDS.entries()) {
-    try { mg.open(k, -100 - i, { renderer, step: () => {}, cue: () => {} }); for (let f = 0; f < 2; f++) { mg.update(1 / 60); drawMenu(performance.now(), 0); await new Promise((r) => requestAnimationFrame(() => r(null))); } } catch { /* a window that fails here fails in the round too: not this loader's job */ }
-    keepPrograms(); mg.close(); await tick('gifts');
-  }
-  mg.clear(); document.body.classList.remove('warm');
-  await pics; await tick('pics');
+  // the lobby now: the bodies and the town's shaders are what it shows. The mission windows (a round's) and the card
+  // pictures follow behind it, a window a frame; a start pressed before they are done waits for them (warmed)
   bootWhat = 'ready'; bootLabel(); clearInterval(bootTipT); clearInterval(bootCreep); bootPaint(100); setTimeout(() => bootEl.classList.add('done'), 250);
   loaded = true; startEl.classList.add('ready'); setStartBusy(startBusy);
   if (phase === 'menu') enterHub(); // loaded: into the lobby
   if (!seen('hunt-story')) openStory(); // a first visit: the story over the lobby, then the nudge to practise
+  // each mission window once, unseen (it draws with the game's renderer, so it compiles and uploads here); the frame
+  // is drawn over again in the same task, so the window never shows
+  document.body.classList.add('warm');
+  for (const [i, k] of KINDS.entries()) {
+    await new Promise((r) => requestAnimationFrame(r));
+    if (mg.isOpen) { await new Promise<void>((r) => { const w = () => (mg.isOpen ? setTimeout(w, 300) : r()); w(); }); } // never while a real one is up
+    try { mg.open(k, -100 - i, { renderer, step: () => {}, cue: () => {} }); for (let f = 0; f < 2; f++) { mg.update(1 / 60); renderer.render(scene, cam); } } catch (e) { console.warn('warm', k, e); }
+    keepPrograms(); mg.close();
+  }
+  mg.clear(); document.body.classList.remove('warm');
+  await pics;
+  warmed = true; for (const f of warmWait.splice(0)) f();
 }
+/** the round's own things (mission windows, card pictures) are made behind the lobby: a start waits for them */
+let warmed = false; const warmWait: (() => void)[] = [];
+const whenWarm = (f: () => void) => { if (warmed) f(); else warmWait.push(f); };
 // ------------------------------------------------------------------ the first-visit story (src/hunt/story.ts)
 const seen = (k: string) => { try { return localStorage.getItem(k) === '1'; } catch { return true; } };
 const mark = (k: string, on = true) => { try { if (on) localStorage.setItem(k, '1'); else localStorage.removeItem(k); } catch { /* private mode */ } };
@@ -1811,7 +1821,7 @@ function openStory() {
   if (story) return;
   if (document.pointerLockElement) input.unlock();
   story = playStory({ lines: [...W.story.lines], tap: W.story.tap, skip: W.story.skip, go: W.story.go, onSound: storyMusic,
-    onEnd: (practise) => { story = null; storyMusicStop(); mark('hunt-story'); nudgeSolo(); if (practise && !seen('hunt-practice') && hubMode && !startBusy) startPractice(); } });
+    onEnd: (practise) => { story = null; storyMusicStop(); mark('hunt-story'); nudgeSolo(); if (practise && !seen('hunt-practice')) whenWarm(() => { if (hubMode && !startBusy) startPractice(); }); } });
 }
 /** until practice is done (or skipped), the lobby's solo button wears a pointing finger and pulses */
 function nudgeSolo() {
@@ -1981,8 +1991,8 @@ function pracStop() {
   if (pracBot) dropMark(pracBot); pracBot = null; pracReal = null;
 }
 $('pSkip').addEventListener('click', () => { audio(); pracEnd(); });
-$('pEnd').querySelector('.play')!.addEventListener('click', () => { audio(); $('pEnd').classList.remove('show'); if (!startBusy) startOnline(); });
-$('pEnd').querySelector('.solo')!.addEventListener('click', () => { audio(); $('pEnd').classList.remove('show'); if (startBusy) return; leaveHub(); startSolo(); });
+$('pEnd').querySelector('.play')!.addEventListener('click', () => { audio(); $('pEnd').classList.remove('show'); whenWarm(() => { if (!startBusy) startOnline(); }); });
+$('pEnd').querySelector('.solo')!.addEventListener('click', () => { audio(); $('pEnd').classList.remove('show'); whenWarm(() => { if (startBusy) return; leaveHub(); startSolo(); }); });
 setEl.querySelector('.storyBtn')!.addEventListener('click', () => { settings(false); openStory(); });
 setEl.querySelector('.pracBtn')!.addEventListener('click', () => { settings(false); if (phase === 'play' && !prac) return; mark('hunt-practice', false); if (!prac) { if (!hubMode) { leaveNet(); enterHub().then(() => startPractice()); } else startPractice(); } });
 toMenu();

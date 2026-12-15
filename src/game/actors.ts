@@ -7,6 +7,7 @@ import type { SantaRig } from '../santa/santa2.ts';
 import { createAnimator, GROUND_Y } from '../santa/anim.ts';
 import type { Animator } from '../santa/anim.ts';
 import type { SantaMeshData } from '../santa/sdfSanta.ts';
+import { cachedSanta, keepSanta } from '../santa/santaCache.ts';
 import { attachCosmetics, makeNameplate, makeHeldSnowball, attachToHand, makeSackOnBack, optimizeSanta, setTeam, furLod, makeStunStars } from '../render/characters.ts';
 import type { Looks } from './profile.ts';
 import { R } from '../sim/rules.ts';
@@ -21,13 +22,14 @@ const meshData = new Map<number, Promise<SantaMeshData | null>>();
 export function loadSantaData(step: number): Promise<SantaMeshData | null> {
   let p = meshData.get(step);
   if (!p) {
-    p = new Promise((resolve) => {
+    const url = new URL('../santa/santaWorker.ts', import.meta.url), key = `${url.pathname}|${step}|rest`;
+    p = cachedSanta(key).then((hit) => hit ?? new Promise((resolve) => {
       let w: Worker;
-      try { w = new Worker(new URL('../santa/santaWorker.ts', import.meta.url), { type: 'module' }); } catch { resolve(null); return; }
-      w.onmessage = (e) => { w.terminate(); resolve(e.data); };
+      try { w = new Worker(url, { type: 'module' }); } catch { resolve(null); return; }
+      w.onmessage = (e) => { w.terminate(); keepSanta(key, e.data); resolve(e.data); };
       w.onerror = () => { w.terminate(); resolve(null); };
       w.postMessage({ step, pose: 'rest' });
-    });
+    }));
     meshData.set(step, p);
   }
   return p;
