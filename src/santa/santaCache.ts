@@ -1,7 +1,7 @@
 // The sculpted santa body, kept in the browser (IndexedDB) after it is first made: making it samples a signed distance
 // for a couple of seconds in a worker at every page load; a visit after the first reads it back at once instead.
-// The key carries the worker script's URL, which a build names by its content hash, so a changed santa misses the
-// old body and makes (and keeps) the new one. Any failure (private mode, no IndexedDB, quota) is a plain miss.
+// The key carries a hash of src/santa's source (vite.config.ts), so a changed santa misses the old body and makes
+// (and keeps) the new one. Any failure (private mode, no IndexedDB, quota) is a plain miss.
 import type { SantaMeshData } from './sdfSanta.ts';
 
 const DB = 'santa-body', STORE = 'mesh';
