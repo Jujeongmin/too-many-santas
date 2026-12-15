@@ -1938,7 +1938,7 @@ function pracTick(dt: number) {
   if ((s === 'move' || s === 'kmove') && Math.hypot(player.x - pracRing.position.x, player.z - pracRing.position.z) < 1.6) pc.walked = 8;
   pc.missions = missionsDone - pracMis0; pc.urge = urge;
   if (s === 'dance' && myDance) pc.danced = true;
-  if (s === 'blend' && me) { const ai = kids[0]; if (ai && Math.hypot(ai.x - me.x, ai.z - me.z) < 12 && me.speed < 5.2) pc.blendT += dt; }
+  if (s === 'blend') pc.blendT += dt; // just a beat with the kid walking up: it ends on its own
   if (s === 'freeze' && pracFreezeAt >= 0 && !freezes.length) { // the whistle is over: still all through, or heard moving (then again)
     if (myTold === pracTold) pc.frozenOk = true; else { pracFreezeAt = -1; pracFreezeEnd = T; }
   }
