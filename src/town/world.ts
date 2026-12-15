@@ -118,7 +118,17 @@ export function makeTown(seed = 1224, plazaAt?: { x: number; z: number }): Town 
     let z0 = pr.z - pr.d! / 2, z1 = pr.z + pr.d! / 2;
     // a shed or woodpile stands 0.7-0.8 m off the back wall: a body just fits in that slot and gets stuck there, so its
     // box runs on to the wall (the look is unchanged; the gap is too narrow to see into)
-    if (pr.wallZ !== undefined) { z0 = Math.min(z0, pr.wallZ); z1 = Math.max(z1, pr.wallZ); }
+    if (pr.wallZ !== undefined) {
+      // and it is a size bigger than the drawing (a body is drawn fatter than it collides, and leaned into the logs), its
+      // top at the snow crown so a body up there stands on the snow, not sunk in it
+      const out = Math.sign(pr.z - pr.wallZ), PAD = 0.25;
+      z0 = Math.min(z0, pr.wallZ) - (out < 0 ? PAD : 0); z1 = Math.max(z1, pr.wallZ) + (out > 0 ? PAD : 0);
+      const top = pr.kind === 'woodpile' ? pr.h! + 0.15 : pr.h!;
+      solids.push({ x0: pr.x - pr.w! / 2 - PAD, x1: pr.x + pr.w! / 2 + PAD, z0, z1, y: top, bottom: 0, kind: 'box' });
+      // the woodpile's chopping block out in front (townprops.ts woodpile: 0.3 m round, 0.46 high)
+      if (pr.kind === 'woodpile') { const bx = pr.x - pr.w! * 0.28, bz = pr.z + out * (pr.d! / 2 + 0.75); solids.push({ x0: bx - 0.4, x1: bx + 0.4, z0: bz - 0.4, z1: bz + 0.4, y: 0.5, bottom: 0, kind: 'box' }); }
+      continue;
+    }
     if (pr.kind === 'porch') solids.push({ x0: pr.x - pr.w! / 2, x1: pr.x + pr.w! / 2, z0, z1, y: pr.h!, bottom: pr.h! - 0.25, kind: 'box' });
     else solids.push({ x0: pr.x - pr.w! / 2, x1: pr.x + pr.w! / 2, z0, z1, y: pr.h!, bottom: 0, kind: 'box' });
   }

@@ -35,12 +35,14 @@ export class Player {
   place(x: number, z: number, yaw = 0) { this.x = x; this.z = z; this.y = floorAt(this.t, x, z); this.vx = this.vy = this.vz = 0; this.yaw = yaw; this.ground = true; this.mantle = null; }
 
   private blocked(x: number, z: number, y: number) {
-    const r = P.r;
+    // on the ground a body steps up 0.45 m; in the air only as much as a landing catches (0.25, floorAt below), or at
+    // the top of a jump it slid over the edge of a thing it could not land on and dropped inside it (a woodpile)
+    const r = P.r, up = this.ground ? P.step : 0.25;
     for (let k = 0; k < 8; k++) {
       const a = (k / 8) * Math.PI * 2, sx = x + Math.cos(a) * r, sz = z + Math.sin(a) * r;
-      if (filled(this.t, sx, sz, y + P.step, y + P.h)) return true;
+      if (filled(this.t, sx, sz, y + up, y + P.h)) return true;
     }
-    return !!filled(this.t, x, z, y + P.step, y + P.h);
+    return !!filled(this.t, x, z, y + up, y + P.h);
   }
 
   /** mx/my: stick (right, forward) in camera space; camYaw: the camera's heading */
