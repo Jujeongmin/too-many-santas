@@ -1137,7 +1137,8 @@ const TIPS: Tip[] = [
 ];
 let tipOn: Tip | null = null, tipT = 0, coachHtml = '';
 /** wrap each sentence so a line breaks between sentences, not in the middle of one (the second goes down whole) */
-const sentences = (h: string) => h.replace(/(.+?[.!?。！？])(\s+|$)/g, '<span class="s">$1</span> ');
+// a leading <small class="pstep"> heading (block) stays outside the sentences: inside the first one it widened it to its own width
+const sentences = (h: string) => { const m = /^\s*<small class="pstep">.*?<\/small>\s*/.exec(h), head = m ? m[0] : ''; return head + h.slice(head.length).replace(/(.+?[.!?。！？])(\s+|$)/g, '<span class="s">$1</span> '); };
 /** a kid's tips: what to do, then throwing and whistling until done once; dazed, or out of snowballs */
 const KTIPS: Tip[] = [
   { id: 'kgoal', icon: 'role-kid', show: () => true, sec: 6, done: () => false, text: () => W.kid.tipGoal },
