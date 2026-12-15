@@ -54,7 +54,7 @@ interface Words {
   /** the mission window's close button, read aloud only */
   close: string;
   /** the settings card: title, language, music, sound effects, done; the gear's spoken name */
-  set: { title: string; lang: string; music: string; sfx: string; done: string; open: string; sens: string; keys: string; quit: string };
+  set: { title: string; lang: string; music: string; sfx: string; done: string; open: string; sens: string; keys: string; quit: string; gfx: string; gfxOpt: { low: string; mid: string; high: string } };
   /** the controls card (settings, and the lobby's button): [key, what it does] rows, one list for a keyboard, one for a phone */
   keys: { title: string; pc: [string, string][]; touch: [string, string][] };
   /** the first card: play alone (with AI kids) or with people online */
@@ -101,7 +101,7 @@ const ko: Words = {
   hud: (m, s, g) => `남은 시간 ${m}:${s}\n선물 게이지 ${g}/100`,
   btn: { jump: '점프', act: '임무', again: '다시' },
   dance: { btn: '춤', bar: '춤 참기', hint: (t, k) => t ? '꼬마가 안 볼 때 <b>춤</b>' : `꼬마가 안 볼 때 ${k('G')} 춤`, forced: '못 참겠다! 춤이 터졌어요', tip: '<b>춤 게이지</b>가 차면 저절로 춤이 터져요. 꼬마가 안 볼 때 몰래 춰서 비워요.' },
-  story: { tap: '화면을 눌러 시작', skip: '건너뛰기', go: '연습하러 가기', again: '스토리 다시 보기', practiceAgain: '연습 다시 하기',
+  story: { tap: '눌러서 넘기기', skip: '건너뛰기', go: '연습하러 가기', again: '스토리 다시 보기', practiceAgain: '연습 다시 하기',
     lines: ['크리스마스 이브\n진짜 산타는 노래만 나오면 몸이 들썩여요', '오늘 밤 마을은 산타 축제\n모두가 산타 옷을 입었어요', '꼬마들은 소문을 들었어요\n진짜 산타를 찾으면 선물을 받을 수 있대요!', '들키지 않게 선물 일을 하고 트리에 별을 달아야 해요\n춤은 몰래!', '진짜 산타를 찾아라'] },
   practice: { skip: '연습 건너뛰기', santa: '산타 연습', kid: '꼬마 연습', nudge: '여기서 연습!',
     steps: {
@@ -139,7 +139,7 @@ const ko: Words = {
   end: { win: ['산타 승리!', '별을 달았어요. 아무도 진짜 산타를 몰랐어요.'], caught: (s) => ['꼬마 승리!', `${s}초 만에 진짜 산타가 들켰어요.`], timeout: ['꼬마 승리!', '시간이 다 됐어요. 선물을 다 못 돌렸어요.'], out: ['산타 승리!', '꼬마들이 눈덩이를 다 써 버렸어요.'] },
   click: '클릭',
   close: '닫기',
-  set: { title: '설정', lang: '언어', music: '음악', sfx: '효과음', done: '확인', open: '설정 열기', sens: '마우스 감도', keys: '조작법', quit: '로비로 나가기' },
+  set: { title: '설정', lang: '언어', music: '음악', sfx: '효과음', done: '확인', open: '설정 열기', sens: '마우스 감도', keys: '조작법', quit: '로비로 나가기', gfx: '그래픽', gfxOpt: { low: '낮음', mid: '보통', high: '높음' } },
   keys: { title: '조작법',
     pc: [['W A S D', '걷기'], ['Shift', '달리기'], ['Space', '점프'], ['마우스', '둘러보기 (드래그, 또는 Tab으로 잠그고)'], ['Tab', '마우스 잠그기 / 풀기'], ['Enter', '채팅'], ['F', '로비에서 손 흔들기'],
       ['E', '산타: 가까운 선물 일 하기'], ['G', '산타: 몰래 춤추기 (춤 게이지 비우기)'], ['클릭 / F', '꼬마: 조준점으로 눈덩이 던지기'], ['Q', '꼬마: 호루라기 (모두 얼음)'], ['R', '끝난 뒤 다시 하기'], ['Esc', '창 닫기']],
@@ -169,7 +169,7 @@ const en: Words = {
   hud: (m, s, g) => `Time left ${m}:${s}\nGift meter ${g}/100`,
   btn: { jump: 'Jump', act: 'Do it', again: 'Again' },
   dance: { btn: 'Dance', bar: 'Dance urge', hint: (t, k) => t ? '<b>Dance</b> when no kid is looking' : `${k('G')} dance when no kid is looking`, forced: "Can't hold it! You burst into a dance", tip: 'When the <b>dance gauge</b> fills you dance on the spot. Sneak a dance when no kid is looking to empty it.' },
-  story: { tap: 'Tap to start', skip: 'Skip', go: 'Go practise', again: 'Watch the story', practiceAgain: 'Practise again',
+  story: { tap: 'Click to go on', skip: 'Skip', go: 'Go practise', again: 'Watch the story', practiceAgain: 'Practise again',
     lines: ["Christmas Eve\nThe real Santa can't keep still when music plays", 'Tonight the town holds a Santa festival\nEveryone wears a Santa suit', 'The kids heard a rumour: find the real Santa and he gives you a present!', 'Do the present jobs unseen and hang the star on the tree\nDance only in secret!', 'Find the Real Santa'] },
   practice: { skip: 'Skip practice', santa: 'Santa practice', kid: 'Kid practice', nudge: 'Practise here!',
     steps: {
@@ -207,7 +207,7 @@ const en: Words = {
   end: { win: ['Santa Wins!', 'The star is up. Nobody spotted the real Santa.'], caught: (s) => ['Kids Win!', `The real Santa was spotted after ${s} s.`], timeout: ['Kids Win!', "Time's up. Not every present went out."], out: ['Santa Wins!', 'The kids ran out of snowballs.'] },
   click: 'Click',
   close: 'Close',
-  set: { title: 'Settings', lang: 'Language', music: 'Music', sfx: 'Sound effects', done: 'Done', open: 'Open settings', sens: 'Mouse sensitivity', keys: 'Controls', quit: 'Leave to the lobby' },
+  set: { title: 'Settings', lang: 'Language', music: 'Music', sfx: 'Sound effects', done: 'Done', open: 'Open settings', sens: 'Mouse sensitivity', keys: 'Controls', quit: 'Leave to the lobby', gfx: 'Graphics', gfxOpt: { low: 'Low', mid: 'Medium', high: 'High' } },
   keys: { title: 'Controls',
     pc: [['W A S D', 'Walk'], ['Shift', 'Run'], ['Space', 'Jump'], ['Mouse', 'Look around (drag, or lock it with Tab)'], ['Tab', 'Lock / free the mouse'], ['Enter', 'Chat'], ['F', 'Wave in the lobby'],
       ['E', 'Santa: do the nearby present job'], ['G', 'Santa: sneak a dance (empties the dance gauge)'], ['Click / F', 'Kid: throw a snowball at the crosshair'], ['Q', 'Kid: whistle (everyone freezes)'], ['R', 'Play again after a round'], ['Esc', 'Close a window']],
@@ -237,7 +237,7 @@ const ja: Words = {
   hud: (m, s, g) => `残り時間 ${m}:${s}\nプレゼントゲージ ${g}/100`,
   btn: { jump: 'ジャンプ', act: 'お仕事', again: 'もう一度' },
   dance: { btn: 'ダンス', bar: 'ダンスがまん', hint: (t, k) => t ? '子どもが見ていない時に<b>ダンス</b>' : `子どもが見ていない時に ${k('G')} ダンス`, forced: 'がまんできない！踊りだした', tip: '<b>ダンスゲージ</b>が満タンになると勝手に踊りだす。子どもが見ていない時にこっそり踊って減らそう。' },
-  story: { tap: 'タップしてスタート', skip: 'スキップ', go: '練習しに行く', again: 'ストーリーをもう一度', practiceAgain: 'もう一度練習',
+  story: { tap: 'タップで次へ', skip: 'スキップ', go: '練習しに行く', again: 'ストーリーをもう一度', practiceAgain: 'もう一度練習',
     lines: ['クリスマスイブ\n本物のサンタは音楽が鳴るとじっとしていられない', '今夜の町はサンタ祭り\nみんなサンタの服を着ているよ', '子どもたちはうわさを聞いた\n本物のサンタを見つけたらプレゼントがもらえるって！', 'バレないようにプレゼントの仕事をして、ツリーに星をかざろう\nダンスはこっそり！', '本物のサンタをさがせ'] },
   practice: { skip: '練習をスキップ', santa: 'サンタの練習', kid: '子どもの練習', nudge: 'ここで練習！',
     steps: {
@@ -275,7 +275,7 @@ const ja: Words = {
   end: { win: ['サンタの勝ち！', '星をかざったよ。だれも本物のサンタに気づかなかった。'], caught: (s) => ['子どもの勝ち！', `${s}秒で本物のサンタが見つかった。`], timeout: ['子どもの勝ち！', '時間切れ。プレゼントを配りきれなかった。'], out: ['サンタの勝ち！', '子どもたちが雪玉を使い切った。'] },
   click: 'クリック',
   close: '閉じる',
-  set: { title: '設定', lang: '言語', music: '音楽', sfx: '効果音', done: 'OK', open: '設定を開く', sens: 'マウス感度', keys: '操作方法', quit: 'ロビーにもどる' },
+  set: { title: '設定', lang: '言語', music: '音楽', sfx: '効果音', done: 'OK', open: '設定を開く', sens: 'マウス感度', keys: '操作方法', quit: 'ロビーにもどる', gfx: 'グラフィック', gfxOpt: { low: '低', mid: '中', high: '高' } },
   keys: { title: '操作方法',
     pc: [['W A S D', '歩く'], ['Shift', '走る'], ['Space', 'ジャンプ'], ['マウス', '見回す（ドラッグ、またはTabで固定）'], ['Tab', 'マウス固定 / 解除'], ['Enter', 'チャット'], ['F', 'ロビーで手をふる'],
       ['E', 'サンタ：近くのプレゼントの仕事'], ['G', 'サンタ：こっそりダンス（ダンスゲージを空に）'], ['クリック / F', '子ども：照準に雪玉を投げる'], ['Q', '子ども：笛（みんなストップ）'], ['R', '終わったらもう一回'], ['Esc', 'ウィンドウを閉じる']],

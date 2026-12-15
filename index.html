@@ -183,7 +183,7 @@
     #story img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; will-change: transform, opacity; }
     #story img.on { opacity: 1; }
     #story::after { content: ''; position: absolute; inset: auto 0 0 0; height: 38%; background: linear-gradient(transparent, rgba(8,12,28,.82)); pointer-events: none; }
-    #story .cap { position: absolute; z-index: 2; left: 50%; bottom: calc(max(18px, env(safe-area-inset-bottom)) + 34px); width: min(92vw, 820px); transform: translateX(-50%); text-align: center; color: #fff8e8; font: 26px/1.4 var(--font, system-ui); text-shadow: 0 2px 6px rgba(0,0,0,.7); opacity: 0; word-break: keep-all; white-space: pre-line; }
+    #story .cap { position: absolute; z-index: 2; left: 50%; bottom: calc(max(18px, env(safe-area-inset-bottom)) + 52px); width: min(92vw, 820px); transform: translateX(-50%); text-align: center; color: #fff8e8; font: 26px/1.4 var(--font, system-ui); text-shadow: 0 2px 6px rgba(0,0,0,.7); opacity: 0; word-break: keep-all; white-space: pre-line; }
     #story .cap.in { animation: capIn .7s ease forwards; } @keyframes capIn { from { opacity: 0; transform: translate(-50%, 10px); } to { opacity: 1; transform: translate(-50%, 0); } }
     #story .cap.title { bottom: calc(max(18px, env(safe-area-inset-bottom)) + 104px); font-size: 46px; color: #ffe08a; }
     #story .dots { position: absolute; z-index: 2; left: 50%; bottom: calc(max(10px, env(safe-area-inset-bottom)) + 10px); transform: translateX(-50%); display: flex; gap: 8px; }
@@ -192,8 +192,8 @@
     #story .go { display: none; position: absolute; z-index: 3; left: 50%; bottom: calc(max(18px, env(safe-area-inset-bottom)) + 30px); transform: translateX(-50%); padding: 12px 34px; border: 0; border-radius: 18px; cursor: pointer; background: url(ui/town/felt-red.webp) center / cover, #b3261e; color: #fff4d8; font: 24px var(--font, system-ui); box-shadow: 0 4px 0 #6e1712, 0 8px 18px rgba(0,0,0,.4); animation: goPulse 1.4s ease-in-out infinite; }
     #story.last .go { display: block; } #story.last .dots { display: none; }
     @keyframes goPulse { 50% { transform: translateX(-50%) scale(1.06); } }
-    #story .tap { display: none; position: absolute; z-index: 2; inset: 0; align-items: center; justify-content: center; color: #fff8e8; font: 28px var(--font, system-ui); text-shadow: 0 2px 8px rgba(0,0,0,.8); background: rgba(8,12,28,.45); animation: tapBlink 1.6s ease-in-out infinite; }
-    #story.start .tap { display: flex; } @keyframes tapBlink { 50% { opacity: .55; } }
+    /* the hint to click on: small, over the dots, blinking */
+    #story .tap { position: absolute; z-index: 2; left: 50%; bottom: calc(max(10px, env(safe-area-inset-bottom)) + 28px); transform: translateX(-50%); white-space: nowrap; color: #fff8e8; font: 15px var(--font, system-ui); text-shadow: 0 2px 6px rgba(0,0,0,.8); pointer-events: none; animation: tapBlink 1.6s ease-in-out infinite; } @keyframes tapBlink { 50% { opacity: .45; } }
     @media (max-width: 640px), (max-height: 520px) { #story .cap { font-size: 19px; } #story .cap.title { font-size: 32px; bottom: calc(max(14px, env(safe-area-inset-bottom)) + 84px); } #story .go { font-size: 20px; padding: 10px 26px; } }
     #boot { position: fixed; inset: 0; z-index: 80; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 20px; box-sizing: border-box;
       background: radial-gradient(ellipse at 50% 40%, #1d2a4a, #0a0f1e 75%); color: #fff4d8; transition: opacity .5s; }
@@ -443,7 +443,8 @@
   <button id="chatBtn" type="button"></button>
   <button id="gear" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.4 13a7.5 7.5 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.6 7.6 0 0 0-1.7-1L15 3.3h-4l-.3 2.6a7.6 7.6 0 0 0-1.7 1l-2.5-1-2 3.5L6.6 11a7.5 7.5 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1a7.6 7.6 0 0 0 1.7 1l.3 2.6h4l.3-2.6a7.6 7.6 0 0 0 1.7-1l2.5 1 2-3.5zM12 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z"/></svg></button>
   <div id="settings" class="card-wrap"><div class="felt"><h2></h2>
-    <div class="row"><span class="lLang"></span><div class="seg"><button type="button" data-l="ko">한국어</button><button type="button" data-l="en">English</button><button type="button" data-l="ja">日本語</button></div></div>
+    <div class="row"><span class="lLang"></span><div class="seg lang"><button type="button" data-l="ko">한국어</button><button type="button" data-l="en">English</button><button type="button" data-l="ja">日本語</button></div></div>
+    <div class="row"><span class="lGfx"></span><div class="seg gfx"><button type="button" data-q="low"></button><button type="button" data-q="mid"></button><button type="button" data-q="high"></button></div></div>
     <label class="row"><span class="lMusic"></span><span class="vol"><input type="range" id="vMusic" min="0" max="100" step="5" /><b></b></span></label>
     <label class="row"><span class="lSfx"></span><span class="vol"><input type="range" id="vSfx" min="0" max="100" step="5" /><b></b></span></label>
     <label class="row"><span class="lSens"></span><span class="vol"><input type="range" id="vSens" min="20" max="250" step="10" /><b></b></span></label>

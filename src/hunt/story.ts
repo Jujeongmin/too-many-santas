@@ -1,5 +1,5 @@
-// The first-visit story: five painted panels with a caption each, a slow pan, tap (or 5 s) to go on, skip at any time.
-// The first screen asks for a tap, which is also what lets the song start (sound needs a gesture). DOM only: the
+// The first-visit story: five painted panels with a caption each, a slow pan, a click (tap) to go on, skip at any time.
+// It starts on the first panel at once; the first click also starts the song (sound needs a gesture). DOM only: the
 // panels are <img> elements made here and removed when it ends (nothing stays in memory, nothing on the GPU).
 
 export interface StoryOpts {
@@ -10,7 +10,8 @@ export interface StoryOpts {
   onEnd(practice: boolean): void;
 }
 
-const PANEL_SEC = 5;
+/** how long a panel's slow move takes (it stays still after: a click moves on) */
+const PANEL_SEC = 9;
 /** where each panel's slow move starts and ends (scale, x %, y %): a little life in a still picture */
 const PAN: [number, number, number, number, number, number][] = [
   [1.12, -2, 1, 1.02, 2, -1], [1.02, 2, 0, 1.12, -2, 0], [1.1, 0, 2, 1.02, 0, -1], [1.02, -1, -1, 1.12, 1, 1], [1.12, 0, 0, 1.03, 0, 0],
@@ -29,11 +30,12 @@ export function playStory(o: StoryOpts) {
   const dots = document.createElement('div'); dots.className = 'dots'; dots.innerHTML = o.lines.map(() => '<i></i>').join('');
   const tap = document.createElement('div'); tap.className = 'tap'; tap.textContent = o.tap;
   root.append(cap, dots, go, skip, tap);
-  root.className = 'show start';
+  root.className = 'show';
 
-  let at = -1, timer = 0, done = false;
+  let at = -1, done = false, sound = false;
+  const hear = () => { if (!sound) { sound = true; o.onSound(); } };
   const show = (i: number) => {
-    at = i; clearTimeout(timer);
+    at = i;
     imgs.forEach((im, k) => {
       im.classList.toggle('on', k === i);
       if (k === i) { // the move runs from its start to its end over the panel's time
@@ -48,20 +50,20 @@ export function playStory(o: StoryOpts) {
     cap.classList.remove('in'); void cap.offsetWidth; cap.classList.add('in');
     dots.querySelectorAll('i').forEach((d, k) => d.classList.toggle('on', k === i));
     root.classList.toggle('last', last);
-    if (!last) timer = window.setTimeout(() => show(i + 1), PANEL_SEC * 1000);
+    tap.style.display = last ? 'none' : '';
   };
   const end = (practice: boolean) => {
-    if (done) return; done = true; clearTimeout(timer);
+    if (done) return; done = true;
     root.classList.add('out');
     window.setTimeout(() => { root.className = ''; root.replaceChildren(); for (const im of imgs) im.src = ''; }, 600);
     o.onEnd(practice);
   };
   root.onclick = (e) => {
     if (e.target === skip || e.target === go) return;
-    if (at < 0) { root.classList.remove('start'); o.onSound(); show(0); return; }
-    if (at < o.lines.length - 1) show(at + 1);
+    hear(); if (at < o.lines.length - 1) show(at + 1);
   };
-  skip.onclick = (e) => { e.stopPropagation(); if (at < 0) o.onSound(); end(false); };
+  skip.onclick = (e) => { e.stopPropagation(); hear(); end(false); };
   go.onclick = (e) => { e.stopPropagation(); end(true); };
+  show(0);
   return { relabel(lines: string[], tapW: string, skipW: string, goW: string) { o.lines = lines; tap.textContent = tapW; skip.textContent = skipW; go.textContent = goW; if (at >= 0) cap.textContent = lines[at]; } };
 }

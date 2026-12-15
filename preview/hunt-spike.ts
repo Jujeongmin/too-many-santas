@@ -64,7 +64,7 @@ const canvas = $('c') as HTMLCanvasElement;
  *  ratio steps down further while the frame rate stays low */
 const MOBILE = new URLSearchParams(location.search).has('mobile') || matchMedia('(pointer: coarse)').matches || /Android|iPhone|iPad/i.test(navigator.userAgent);
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: !MOBILE, powerPreference: 'high-performance' });
-const PR_MAX = Math.min(devicePixelRatio, MOBILE ? 1.25 : 1.5), PR_MIN = Math.min(PR_MAX, MOBILE ? 0.75 : 1);
+const PR_MAX = Math.min(devicePixelRatio, MOBILE ? 1.25 : 1.5);
 let pixelRatio = PR_MAX; renderer.setPixelRatio(pixelRatio);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.15;
@@ -81,7 +81,7 @@ const env = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 
 const STEP = 0.02; let SCALE = 0.55;
 // a coarse copy of the body for santas further than LOD_FAR: same bones and attributes, about a fifth of the
 // triangles. At that distance a santa is a few dozen pixels tall and the two look the same.
-const LO_STEP = 0.045, LOD_FAR = MOBILE ? 8 : 12;
+const LO_STEP = 0.045; let LOD_FAR = MOBILE ? 8 : 12;
 // the santa's body is sculpted in two workers while this thread builds the kids and the town (it is the longest step)
 const santaP = Promise.all([loadSantaData(STEP), loadSantaData(LO_STEP)]);
 bootTo(2, 10, 'santas'); await bootFrame();
@@ -1282,7 +1282,7 @@ const startEl = $('start'), lobbyEl = $('lobby'), roleEl = $('role');
 const setEl = $('settings'), gearEl = $('gear');
 // a new language takes effect at once, anywhere (menu, gathering, a round): the lines made every frame read W anew,
 // and relabel() rewrites what was written once
-for (const b of setEl.querySelectorAll<HTMLButtonElement>('.seg button')) b.addEventListener('click', () => {
+for (const b of setEl.querySelectorAll<HTMLButtonElement>('.seg.lang button')) b.addEventListener('click', () => {
   if (b.dataset.l === LANG) return; setLang(b.dataset.l as Lang); saveProfile({ lang: LANG });
   if (new URLSearchParams(location.search).has('lang')) { const u = new URL(location.href); u.searchParams.delete('lang'); history.replaceState(null, '', u.href); }
   relabel();
@@ -1292,6 +1292,24 @@ for (const [k, id] of [['music', 'vMusic'], ['sfx', 'vSfx']] as const) {
   r.value = String(Math.round(vol[k] * 100)); out.textContent = r.value;
   r.addEventListener('input', () => { out.textContent = r.value; audio(); setVol(k, +r.value / 100); saveProfile({ [k]: vol[k] }); });
 }
+// graphics quality, kept in this browser (each device its own): low / mid / high set the resolution, the shadows,
+// the fur and how near the plain far-off santa body starts. A first visit: mid on a phone, high on a computer
+type Gfx = 'low' | 'mid' | 'high';
+let gfx: Gfx = MOBILE ? 'mid' : 'high';
+function setGfx(q: Gfx) {
+  gfx = q; try { localStorage.setItem('hunt-gfx', q); } catch { /* private mode */ }
+  for (const b of setEl.querySelectorAll<HTMLButtonElement>('.seg.gfx button')) b.classList.toggle('on', b.dataset.q === q);
+  const pr = q === 'low' ? Math.min(devicePixelRatio, 0.75) : q === 'mid' ? Math.min(devicePixelRatio, 1) : Math.min(devicePixelRatio, 1.5);
+  if (pr !== pixelRatio) { pixelRatio = pr; renderer.setPixelRatio(pr); sky.setPixelRatio(pr); resize(); }
+  const shadows = q !== 'low';
+  if (renderer.shadowMap.enabled !== shadows) { renderer.shadowMap.enabled = shadows; scene.traverse((o: any) => { const ms = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : []; for (const m of ms) m.needsUpdate = true; }); }
+  LOD_FAR = q === 'low' ? 6 : q === 'high' ? 18 : MOBILE ? 8 : 12;
+}
+{ let q: string = gfx; try { q = localStorage.getItem('hunt-gfx') ?? gfx; } catch { /* private mode */ }
+  setGfx((['low', 'mid', 'high'] as const).includes(q as Gfx) ? q as Gfx : gfx);
+  for (const b of setEl.querySelectorAll<HTMLButtonElement>('.seg.gfx button')) b.addEventListener('click', () => setGfx(b.dataset.q as Gfx)); }
+/** the fur: light (fewer shells) on the other santas, and on mine too on a phone or a low setting; all full on high */
+const lightFur = (mine: boolean) => gfx === 'high' ? false : gfx === 'low' ? true : !mine || input.touch || MOBILE;
 // mouse sensitivity: 20..250 %, kept in this browser and on the server
 const sensEl = $('vSens') as HTMLInputElement;
 function setSens(n: number) { n = Math.round(Math.min(250, Math.max(20, n))); sensEl.value = String(n); input.sens = n / 100; sensEl.parentElement!.querySelector('b')!.textContent = `${n}%`; try { localStorage.setItem('hunt-sens', String(n)); } catch { /* private mode */ } }
@@ -1954,7 +1972,8 @@ function relabel() {
   setEl.querySelector('.lMusic')!.textContent = W.set.music; setEl.querySelector('.lSfx')!.textContent = W.set.sfx;
   setEl.querySelector('.ok')!.textContent = W.set.done; setEl.querySelector('.lSens')!.textContent = W.set.sens; setEl.querySelector('.keysBtn')!.textContent = W.set.keys; setEl.querySelector('.quit')!.textContent = W.set.quit; setEl.querySelector('.storyBtn')!.textContent = W.story.again; setEl.querySelector('.pracBtn')!.textContent = W.story.practiceAgain;
   keysEl.querySelector('h2')!.textContent = W.keys.title; keysEl.querySelector('.ok')!.textContent = W.set.done; if (keysEl.classList.contains('show')) showKeys();
-  for (const b of setEl.querySelectorAll<HTMLButtonElement>('.seg button')) b.classList.toggle('on', b.dataset.l === LANG);
+  for (const b of setEl.querySelectorAll<HTMLButtonElement>('.seg.lang button')) b.classList.toggle('on', b.dataset.l === LANG);
+  setEl.querySelector('.lGfx')!.textContent = W.set.gfx; for (const b of setEl.querySelectorAll<HTMLButtonElement>('.seg.gfx button')) b.textContent = W.set.gfxOpt[b.dataset.q as Gfx];
   { const [main, sub] = W.title.split(/:\s*/); const h = startEl.querySelector('h1')!; h.textContent = main; if (sub) { const sp = document.createElement('small'); sp.textContent = sub; h.append(sp); } }
   bootTitle(); bootLabel(); bootTipShow();
   story?.relabel([...W.story.lines], W.story.tap, W.story.skip, W.story.go); $('hSolo').dataset.nudge = W.practice.nudge; $('pSkip').textContent = W.practice.skip;
@@ -1990,23 +2009,11 @@ function drawMenu(now: number, dt: number) {
   cam.position.set(p.x + Math.cos(menuA) * 34, 15, p.z + Math.sin(menuA) * 34); cam.lookAt(p.x, 2, p.z);
   tree.update(loaded ? dt : 0, menuT, cam); sky.update(menuT, cam); view.update(menuT, cam); renderer.render(scene, cam);
 }
-/** a slow device: below 42 fps for 2 s steps the pixel ratio down (to PR_MIN), above 57 for 6 s steps it back up.
- *  Only in a round with the page in front (a hidden page or the menu says nothing about the game's frame rate) */
-let resAt = 0;
-function scaleRes(now: number) {
-  if (phase !== 'play' || document.hidden || mg.isOpen) { resAt = now; return; }
-  const low = fps < 42, high = fps > 57 && pixelRatio < PR_MAX;
-  if (!low && !high) { resAt = now; return; }
-  if (now - resAt < (low ? 2000 : 6000)) return; resAt = now;
-  const next = Math.round(Math.min(PR_MAX, Math.max(PR_MIN, pixelRatio + (low ? -0.15 : 0.15))) * 100) / 100;
-  if (next !== pixelRatio) { pixelRatio = next; renderer.setPixelRatio(next); sky.setPixelRatio(next); resize(); }
-}
 const camPos = new THREE.Vector3();
 let stAt = 0, snapAt = 0;
 function frame(now: number) {
   requestAnimationFrame(frame);
   const dt = Math.min(0.05, (now - last) / 1000); last = now; fps = fps * 0.95 + (1 / Math.max(0.001, dt)) * 0.05;
-  scaleRes(now);
   if (document.body.classList.contains('force')) forceSpot();
   if (document.body.classList.contains('force') || setEl.classList.contains('show') || keysEl.classList.contains('show')) { input.keys.clear(); input.take(); input.mx = input.my = 0; } else input.poll();
   const pr = input.take();
@@ -2084,7 +2091,7 @@ function frame(now: number) {
     if (!b.mine && !hold) { const air = b.hop > 0 || (b.remote && airOf(b.air)); b.anim.setSpeed(air || dc >= 0 ? 0 : b.speed / SCALE * 0.42); b.anim.setAir(air, b.remote ? 1 : b.vy); }
     // fur: full on my own santa (always close to the camera), lighter on the others and off once they are far
     if (!hold) b.anim.update(dt);
-    furLod(b.body, b.mine ? d : Math.max(d, 4.5), !b.mine || input.touch || MOBILE);
+    furLod(b.body, b.mine ? d : Math.max(d, 4.5), lightFur(b.mine));
     if (loGeo) { const pl = plushPool[b.slot], far = d > LOD_FAR, g = far ? loGeo : pl.hiGeo; if (pl.base.geometry !== g) pl.base.geometry = g; if (far) pl.body.userData.rig.shells.visible = false; }
   }
   songsSweep();
