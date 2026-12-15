@@ -1,16 +1,16 @@
 // Check the chimney: on a snowy tiled roof at night, looking down into a round felt-brick chimney. First lift the tin
 // hood off (drag it up). Then scrub the soot off the inside of the flue with the wire brush until the ring round the
-// top fills. Scrub too fast and a clump of soot breaks off and rumbles down the flue (a slip); what you cleaned stays
-// clean. A 3D close-up on the Closeup stage: the brush is a real one that follows the finger into the flue; only the
-// ring and the soot specks are drawn over it. No words. The first time, a felt mitten shows how.
+// top fills. One scrub, held, finishes it (no slip: a knock-off mid-scrub read as
+// the game stopping). A 3D close-up on the Closeup stage: the brush is a real one that follows the finger into the flue; only the
+// ring and the soot specks are drawn over it. One line at the foot says what to do; a felt mitten shows how whenever my hand is off it.
 import * as THREE from 'three';
-import { scrubSlip } from './judge.ts';
 import { Closeup } from './closeup.ts';
 import { MAKERS, type MgCtx, type Minigame } from './host.ts';
 import { firstTime, mitten } from './paper.ts';
+import { FONT_READ, T } from '../i18n.ts';
 import { BACK, HORIZON, canvas, dentNormal, feltMat, feltNormal, lantern, rbox, rng, rust, tex, village } from './props.ts';
 
-const TAU = Math.PI * 2, TOP = 1.0, R_OUT = 0.46, R_IN = 0.3, LIFT_PX = 90, SCRUB_WIDTHS = 3;
+const TAU = Math.PI * 2, TOP = 1.0, R_OUT = 0.46, R_IN = 0.3, LIFT_PX = 70, SCRUB_WIDTHS = 2;
 const RIDGE = 0.95, TILT = 0.28, roofY = (z: number) => 0.05 - z * Math.tan(TILT); // the roof falls towards the viewer
 /** where the brush works: a level a little inside the top of the flue */
 const BRUSH_Y = TOP - 0.14, BRUSH_R = R_IN - 0.11;
@@ -292,8 +292,6 @@ class Chimney implements Minigame {
       try { this.cv.setPointerCapture(e.pointerId); } catch { /* a pointer that is already gone */ }
       this.drag = { y0: y };
     } else if (this.phase === 'scrub') {
-      const dx = (x - m.x) / (m.rx * 1.35), dy = (y - m.y) / (m.ry * 1.6);
-      if (dx * dx + dy * dy > 1) return;
       try { this.cv.setPointerCapture(e.pointerId); } catch { /* a pointer that is already gone */ }
       this.scrub = { x, y }; this.samples = []; this.brushTo(x, y);
     }
@@ -308,11 +306,10 @@ class Chimney implements Minigame {
     if (!this.scrub || this.phase !== 'scrub') return;
     const d = Math.hypot(x - this.scrub.x, y - this.scrub.y); this.scrub = { x, y }; this.brushTo(x, y);
     if (d < 0.5) return;
-    this.samples.push({ t: this.t, d }); this.samples = this.samples.filter((s) => this.t - s.t < 0.15);
-    const span = Math.max(0.05, this.t - this.samples[0].t), speed = this.samples.reduce((a, s) => a + s.d, 0) / span, panel = this.mouth.rx * 2;
+    const panel = this.mouth.rx * 2;
     const hit = this.stage.pick(e.clientX, e.clientY);
     if (hit?.object === this.soot && hit.uv) this.wipe(hit.uv.x, hit.uv.y);
-    if (this.cool <= 0 && this.samples.length > 3 && scrubSlip(speed, panel)) { this.knock(); return; }
+    // no slip here: one scrub, however quick, runs to the end (a knock-off mid-scrub read as the game stopping)
     this.gauge = Math.min(1, this.gauge + d / (panel * SCRUB_WIDTHS));
     this.rasp += d; if (this.rasp > 55) { this.rasp = 0; this.ctx.cue?.('scrub-chimney'); }
     if (Math.random() < 0.5) this.specks.push({ x: x + (Math.random() - 0.5) * 30, y: y + 6, vy: 40 + Math.random() * 60, t: 0 });
@@ -328,17 +325,6 @@ class Chimney implements Minigame {
     const g = this.sootG; g.globalCompositeOperation = 'destination-out';
     for (const du of [-1, 0, 1]) { g.beginPath(); g.arc((u + du) * 512, (1 - v) * 64, 26, 0, TAU); g.fillStyle = 'rgba(0,0,0,.35)'; g.fill(); }
     g.globalCompositeOperation = 'source-over'; this.sootTex.needsUpdate = true;
-  }
-
-  /** too fast: a clump breaks off and goes down the flue */
-  private knock() {
-    this.cool = 1; this.scrub = null; this.shake = 0.35; this.restBrush();
-    for (let i = 0; i < 6; i++) {
-      const m = new THREE.Mesh(this.lumpGeo, this.lumpMat), a = Math.random() * TAU, r = R_IN * 0.7;
-      m.position.set(Math.cos(a) * r, TOP - 0.1 - Math.random() * 0.1, Math.sin(a) * r); m.scale.setScalar(0.5 + Math.random() * 0.9);
-      this.stage.scene.add(m); this.lumps.push({ m, v: new THREE.Vector3(-Math.cos(a) * 0.3, -0.2 - Math.random() * 0.5, -Math.sin(a) * 0.3), t: i * 0.05 });
-    }
-    this.ctx.step(false);
   }
 
   update(dt: number) {
@@ -385,9 +371,20 @@ class Chimney implements Minigame {
       if (this.cool > 0) { g.strokeStyle = `rgba(214,72,60,${this.cool * 0.8})`; g.lineWidth = 4; g.beginPath(); g.ellipse(m.x, m.y, rx + 8, ry + 8, 0, 0, TAU); g.stroke(); }
     }
     for (const s of this.specks) { g.fillStyle = `rgba(25,20,18,${0.8 * (1 - s.t / 0.5)})`; g.fillRect(s.x, s.y, 3, 3); }
-    if (this.hint.show) {
+    // the mitten shows what to do whenever my hand is off it (not only the first time), and one line says it
+    const idle = !this.drag && !this.scrub && this.cool <= 0 && this.phase !== 'done' && (this.phase === 'scrub' || this.capFly < 0);
+    if (this.phase !== 'done') {
+      const say = this.phase === 'cap' ? T.mgHow.chimneyCap : T.mgHow.chimneyScrub;
+      let fs = Math.round(Math.max(15, Math.min(24, this.w / 30)));
+      g.font = `${fs}px ${FONT_READ}`; const fit = (this.w - 40) / (g.measureText(say).width + 34); if (fit < 1) fs = Math.max(11, Math.floor(fs * fit)); // a narrow phone: smaller, never cut
+      g.font = `${fs}px ${FONT_READ}`; g.textAlign = 'center'; g.textBaseline = 'middle';
+      const tw = g.measureText(say).width + 34, ty = this.h - fs * 2.2;
+      g.fillStyle = 'rgba(244,232,207,.94)'; g.beginPath(); g.roundRect(this.w / 2 - tw / 2, ty - fs * 0.95, tw, fs * 1.9, fs); g.fill();
+      g.fillStyle = '#4a2c16'; g.fillText(say, this.w / 2, ty + 1);
+    }
+    if (idle || this.hint.show) {
       if (this.phase === 'cap') { const c = this.scr(this.V.set(0, TOP + 0.3, 0)), k = (this.t * 0.9) % 1; mitten(g, c.x, c.y - k * LIFT_PX + 20, k > 0.1); }
-      else if (this.phase === 'scrub') mitten(g, m.x + Math.sin(this.t * 3) * m.rx * 0.6, m.y + 10, true);
+      else if (this.phase === 'scrub') mitten(g, m.x + Math.cos(this.t * 3) * m.rx * 0.55, m.y + 10 + Math.sin(this.t * 3) * m.ry * 0.55, true); // round and round inside
     }
   }
 

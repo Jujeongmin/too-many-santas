@@ -31,6 +31,8 @@ export let FONT_READ = faces(READ);
 type K = (k: string) => string;
 interface Words {
   title: string;
+  /** one line under a minigame that says what to do */
+  mgHow: { chimneyCap: string; chimneyScrub: string };
   mission: Record<MissionKey, string>;
   loud: [string, string, string];
   hud: (min: number, sec: string, meter: number) => string;
@@ -96,6 +98,7 @@ interface Words {
 
 const ko: Words = {
   title: 'Too Many Santas: 진짜 산타를 찾아라',
+  mgHow: { chimneyCap: '뚜껑을 위로 끌어 올려요', chimneyScrub: '누른 채 굴뚝 안을 빙글빙글 문질러요' },
   mission: { list: '착한 아이 명단 확인', wrap: '선물 포장', stocking: '양말 채우기', chimney: '굴뚝 점검', sleigh: '썰매 정비', reindeer: '순록 돌보기', tree: '트리 장식' },
   loud: ['작음', '중간', '큼'],
   hud: (m, s, g) => `남은 시간 ${m}:${s}\n미션 게이지 ${g}/100`,
@@ -164,6 +167,7 @@ const ko: Words = {
 
 const en: Words = {
   title: 'Too Many Santas: Find the Real Santa',
+  mgHow: { chimneyCap: 'Drag the lid up', chimneyScrub: 'Hold and scrub round and round inside' },
   mission: { list: 'Check the Nice List', wrap: 'Wrap a Gift', stocking: 'Fill a Stocking', chimney: 'Check the Chimney', sleigh: 'Fix the Sleigh', reindeer: 'Tend the Reindeer', tree: 'Trim the Tree' },
   loud: ['quiet', 'medium', 'loud'],
   hud: (m, s, g) => `Time left ${m}:${s}\nGift meter ${g}/100`,
@@ -232,6 +236,7 @@ const en: Words = {
 
 const ja: Words = {
   title: 'Too Many Santas: 本物のサンタをさがせ',
+  mgHow: { chimneyCap: 'ふたを上に引き上げよう', chimneyScrub: '押したまま中をぐるぐるこすろう' },
   mission: { list: 'よい子リストの確認', wrap: 'プレゼント包み', stocking: '靴下につめる', chimney: 'えんとつ点検', sleigh: 'ソリの整備', reindeer: 'トナカイのお世話', tree: 'ツリーの飾りつけ' },
   loud: ['小', '中', '大'],
   hud: (m, s, g) => `残り時間 ${m}:${s}\nプレゼントゲージ ${g}/100`,

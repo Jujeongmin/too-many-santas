@@ -30,7 +30,7 @@ export interface House {
   /** step-ups next to the house that lead to the eaves (shed, woodpile, porch roof) */
 }
 
-export interface Prop { kind: 'pine' | 'lamp' | 'snowman' | 'shed' | 'woodpile' | 'porch' | 'fence' | 'mailbox' | 'bench'; x: number; z: number; r: number; s: number; w?: number; d?: number; h?: number }
+export interface Prop { kind: 'pine' | 'lamp' | 'snowman' | 'shed' | 'woodpile' | 'porch' | 'fence' | 'mailbox' | 'bench'; x: number; z: number; r: number; s: number; w?: number; d?: number; h?: number; /** shed, woodpile: the back wall they stand off (their collision box runs to it) */ wallZ?: number }
 
 export interface Town {
   houses: House[];
@@ -110,12 +110,17 @@ export function makeTown(seed = 1224, plazaAt?: { x: number; z: number }): Town 
       // a porch roof at 2.7 m on the front, a shed at the back
       props.push({ kind: 'porch', x: hs.cx + (R() - 0.5) * 2, z: hs.cz + hs.front * (hs.d / 2 + 1.0), r: 0, s: 1, w: 3.2, d: 2.0, h: 2.75 });
     }
-    if (R() < 0.6) props.push({ kind: 'shed', x: ex, z: ez + back * 0.6, r: 0, s: 1, w: 2.4, d: 2.0, h: 1.75 });
-    else props.push({ kind: 'woodpile', x: ex, z: ez, r: 0, s: 1, w: 2.2, d: 1.0, h: 1.4 });
+    const wallZ = hs.cz + back * (hs.d / 2); // the house's back wall
+    if (R() < 0.6) props.push({ kind: 'shed', x: ex, z: ez + back * 0.6, r: 0, s: 1, w: 2.4, d: 2.0, h: 1.75, wallZ });
+    else props.push({ kind: 'woodpile', x: ex, z: ez, r: 0, s: 1, w: 2.2, d: 1.0, h: 1.4, wallZ });
   }
   for (const pr of props) {
-    if (pr.kind === 'porch') solids.push({ x0: pr.x - pr.w! / 2, x1: pr.x + pr.w! / 2, z0: pr.z - pr.d! / 2, z1: pr.z + pr.d! / 2, y: pr.h!, bottom: pr.h! - 0.25, kind: 'box' });
-    else solids.push({ x0: pr.x - pr.w! / 2, x1: pr.x + pr.w! / 2, z0: pr.z - pr.d! / 2, z1: pr.z + pr.d! / 2, y: pr.h!, bottom: 0, kind: 'box' });
+    let z0 = pr.z - pr.d! / 2, z1 = pr.z + pr.d! / 2;
+    // a shed or woodpile stands 0.7-0.8 m off the back wall: a body just fits in that slot and gets stuck there, so its
+    // box runs on to the wall (the look is unchanged; the gap is too narrow to see into)
+    if (pr.wallZ !== undefined) { z0 = Math.min(z0, pr.wallZ); z1 = Math.max(z1, pr.wallZ); }
+    if (pr.kind === 'porch') solids.push({ x0: pr.x - pr.w! / 2, x1: pr.x + pr.w! / 2, z0, z1, y: pr.h!, bottom: pr.h! - 0.25, kind: 'box' });
+    else solids.push({ x0: pr.x - pr.w! / 2, x1: pr.x + pr.w! / 2, z0, z1, y: pr.h!, bottom: 0, kind: 'box' });
   }
   // street lamps along the roads, pines and snowmen in the gardens
   for (const c of lines) for (let t = -half + 10; t < half; t += 18) {

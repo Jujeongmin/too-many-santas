@@ -20,7 +20,7 @@ export const CLUMP_RUB = 260;
 export const clumpLeft = (rub: number) => Math.max(0, 1 - rub / CLUMP_RUB);
 
 /** soot: scrubbing faster than 2.2 panel widths a second knocks a lump down the flue */
-export const scrubSlip = (pxPerSec: number, panelPx: number) => pxPerSec > panelPx * 2.2;
+export const scrubSlip = (pxPerSec: number, panelPx: number) => pxPerSec > panelPx * 3.4; // forgiving: only a wild scrub knocks soot down
 
 /** star: set down more than 0.12 of the spike gap off centre */
 export const starOff = (offset: number) => Math.abs(offset) > 0.12;
