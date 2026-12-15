@@ -1798,22 +1798,13 @@ async function preload() {
 // ------------------------------------------------------------------ the first-visit story (src/hunt/story.ts)
 const seen = (k: string) => { try { return localStorage.getItem(k) === '1'; } catch { return true; } };
 const mark = (k: string, on = true) => { try { if (on) localStorage.setItem(k, '1'); else localStorage.removeItem(k); } catch { /* private mode */ } };
-let story: ReturnType<typeof playStory> | null = null, storySong: AudioBufferSourceNode | null = null, storyGain: GainNode | null = null;
+let story: ReturnType<typeof playStory> | null = null;
 /** the song under the story: the first dance song, through the music volume (fetched now if it is not in yet) */
-function storyMusic() {
-  audio(); if (!ac) return;
-  bgmLevel(0);
-  const go = (b: AudioBuffer) => {
-    if (!story || storySong) return;
-    storyGain = ac!.createGain(); storyGain.gain.value = 0; storyGain.gain.setTargetAtTime(0.8, ac!.currentTime, 0.3); storyGain.connect(musicBus);
-    storySong = ac!.createBufferSource(); storySong.buffer = b; storySong.loop = true; storySong.connect(storyGain); storySong.start();
-  };
-  const b = songGet(0); if (b) go(b); else { const t = setInterval(() => { const x = songBuf.get(0); if (x) { clearInterval(t); go(x); } else if (!story) clearInterval(t); }, 200); }
-}
-function storyMusicStop() {
-  if (storySong && storyGain && ac) { const s = storySong, g = storyGain, t = ac.currentTime; g.gain.cancelScheduledValues(t); g.gain.setValueAtTime(g.gain.value, t); g.gain.linearRampToValueAtTime(0, t + 0.6); s.stop(t + 0.7); s.onended = () => { s.disconnect(); g.disconnect(); }; }
-  storySong = null; storyGain = null; bgmLevel(BGM_VOL);
-}
+/** the story's music: the game's own Christmas song, a little louder than in the lobby (it starts on the first click:
+ *  sound needs a gesture), back to its lobby level when the story ends */
+const STORY_VOL = 0.42;
+function storyMusic() { audio(); bgmLevel(STORY_VOL); }
+function storyMusicStop() { bgmLevel(BGM_VOL); }
 function openStory() {
   if (story) return;
   if (document.pointerLockElement) input.unlock();
