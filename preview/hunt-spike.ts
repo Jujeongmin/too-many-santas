@@ -1977,13 +1977,13 @@ function pracOutcome() {
 }
 let pracToastT = 0;
 function pracToast(t: string) { const el = $('pToast'); el.textContent = t; el.classList.remove('show'); void el.offsetWidth; el.classList.add('show'); clearTimeout(pracToastT); pracToastT = window.setTimeout(() => el.classList.remove('show'), 2400); }
-/** practice over (done or skipped): back in the lobby with the end card */
+/** practice over (done or skipped): back in the lobby, free to roam; the end card only says so (no push into a round) */
 function pracEnd() {
   if (!prac) return;
   pracStop(); mark('hunt-practice'); nudgeSolo();
   input.unlock(); leaveNet(); enterHub();
   const e = $('pEnd'); e.querySelector('h2')!.textContent = W.practice.endTitle; e.querySelector('p')!.textContent = W.practice.endText;
-  (e.querySelector('.play') as HTMLElement).textContent = W.practice.endPlay; (e.querySelector('.solo') as HTMLElement).textContent = W.practice.endSolo; e.classList.add('show');
+  (e.querySelector('.play') as HTMLElement).textContent = W.practice.endOk; e.classList.add('show');
 }
 function pracStop() {
   if (!prac) return;
@@ -1991,8 +1991,7 @@ function pracStop() {
   if (pracBot) dropMark(pracBot); pracBot = null; pracReal = null;
 }
 $('pSkip').addEventListener('click', () => { audio(); pracEnd(); });
-$('pEnd').querySelector('.play')!.addEventListener('click', () => { audio(); $('pEnd').classList.remove('show'); whenWarm(() => { if (!startBusy) startOnline(); }); });
-$('pEnd').querySelector('.solo')!.addEventListener('click', () => { audio(); $('pEnd').classList.remove('show'); whenWarm(() => { if (startBusy) return; leaveHub(); startSolo(); }); });
+$('pEnd').querySelector('.play')!.addEventListener('click', () => { audio(); $('pEnd').classList.remove('show'); });
 setEl.querySelector('.storyBtn')!.addEventListener('click', () => { settings(false); openStory(); });
 setEl.querySelector('.pracBtn')!.addEventListener('click', () => { settings(false); if (phase === 'play' && !prac) return; mark('hunt-practice', false); if (!prac) { if (!hubMode) { leaveNet(); enterHub().then(() => startPractice()); } else startPractice(); } });
 toMenu();

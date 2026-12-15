@@ -91,7 +91,7 @@ interface Words {
   story: { tap: string; skip: string; go: string; lines: string[]; again: string; practiceAgain: string };
   /** the practice rounds: one line per step (touch or keys), the end card */
   practice: { skip: string; santa: string; kid: string; nudge: string; steps: Record<'move' | 'mission' | 'blend' | 'dance' | 'freeze' | 'star' | 'kmove' | 'kbot' | 'kwhistle' | 'kcatch', (touch: boolean, key: K) => string>;
-    doneSanta: string; doneKid: string; endTitle: string; endText: string; endPlay: string; endSolo: string };
+    doneSanta: string; doneKid: string; endTitle: string; endText: string; endOk: string };
   /** the mouse lock hint (desktop): K is a key cap */
   lockOn: (k: K) => string; lockOff: (k: K) => string;
 }
@@ -119,7 +119,7 @@ const ko: Words = {
       kwhistle: (t, k) => t ? '<b>호루라기</b>를 불어 모두 멈추게 해요.' : `${k('Q')}로 <b>호루라기</b>를 불어 모두 멈추게 해요.`,
       kcatch: () => '혼자 <b>움직이는</b> 산타가 진짜예요! 눈덩이를 맞혀요.',
     },
-    doneSanta: '산타 연습 완료!', doneKid: '꼬마 연습 완료!', endTitle: '이제 진짜 판!', endText: '산타가 되면 들키지 말고, 꼬마가 되면 진짜를 찾아요.', endPlay: '시작하기', endSolo: '혼자 하기' },
+    doneSanta: '산타 연습 완료!', doneKid: '꼬마 연습 완료!', endTitle: '연습 끝!', endText: '이제 마을은 당신 거예요. 돌아다니고, 춤추고, 손 흔들다가 하고 싶을 때 시작해요.', endOk: '즐기러 가기' },
   whistleSay: '얼음!', missed: '빗나갔다!', found: '찾았다!', wasBot: '앗, 봇이었네…',
   alert: { last: '마지막 꼬마!', lastMe: '눈덩이 +1개. 혼자 남았어요', lastOther: '꼬마가 한 명 남았어요' },
   doing: (n, l) => `<b>${n}</b> 하는 중… 소리 ${l}`,
@@ -188,7 +188,7 @@ const en: Words = {
       kwhistle: (t, k) => t ? 'Blow the <b>whistle</b> to freeze everyone.' : `Blow the <b>whistle</b> with ${k('Q')} to freeze everyone.`,
       kcatch: () => 'The Santa still <b>moving</b> is the real one! Hit him with a snowball.',
     },
-    doneSanta: 'Santa practice done!', doneKid: 'Kid practice done!', endTitle: 'Now for real!', endText: 'As Santa, stay hidden. As a kid, find the real one.', endPlay: 'Play', endSolo: 'Solo' },
+    doneSanta: 'Santa practice done!', doneKid: 'Kid practice done!', endTitle: 'Practice done!', endText: 'The town is yours. Wander, dance, wave, and start a round whenever you like.', endOk: 'Go have fun' },
   whistleSay: 'Freeze!', missed: 'Missed!', found: 'Got you!', wasBot: 'Oops, just a bot…',
   alert: { last: 'Last kid!', lastMe: '+1 snowball. You are the last one', lastOther: 'One kid left' },
   doing: (n, l) => `<b>${n}</b>… sound: ${l}`,
@@ -257,7 +257,7 @@ const ja: Words = {
       kwhistle: (t, k) => t ? '<b>笛</b>をふいてみんなを止めよう。' : `${k('Q')} で<b>笛</b>をふいてみんなを止めよう。`,
       kcatch: () => 'ひとりだけ<b>動いている</b>サンタが本物！雪玉を当てよう。',
     },
-    doneSanta: 'サンタの練習クリア！', doneKid: '子どもの練習クリア！', endTitle: 'さあ本番！', endText: 'サンタならバレないように、子どもなら本物をさがそう。', endPlay: 'スタート', endSolo: 'ひとりで' },
+    doneSanta: 'サンタの練習クリア！', doneKid: '子どもの練習クリア！', endTitle: '練習おわり！', endText: 'もう町はあなたのもの。歩いて、踊って、手をふって、好きなときに始めよう。', endOk: '楽しみに行く' },
   whistleSay: 'こおり！', missed: 'はずれた！', found: 'みつけた！', wasBot: 'あっ、ボットだった…',
   alert: { last: '最後の子ども！', lastMe: '雪玉+1。きみが最後の一人', lastOther: '子どもは残り一人' },
   doing: (n, l) => `<b>${n}</b>中… 音：${l}`,
