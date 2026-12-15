@@ -25,6 +25,7 @@
  *   user global state: { townTotal } - every delivery ever, which unlocks hats and scarves
  *   weekly board 'town': deliveries this week (counted here on each claim, never sent by the client)
  */
+import { hasBad, maskBad } from './badwords';
 
 type BoardId = 'wins' | 'target' | 'raid' | 'stealth' | 'town' | 'hunt';
 const BOARDS: BoardId[] = ['wins', 'target', 'raid', 'stealth', 'town', 'hunt'];
@@ -52,6 +53,7 @@ interface Profile { name?: string; music?: number; sfx?: number; sens?: number; 
 function checkName(nickname: unknown): string {
   const name = typeof nickname === 'string' ? nickname.trim() : '';
   if (name.length < 1 || name.length > 12) throw new Error('Nickname must be 1 to 12 characters.');
+  if (hasBad(name)) throw new Error('Nickname has a bad word.');
   return name;
 }
 
@@ -186,7 +188,7 @@ export class Server {
     const h = Number(i);
     if (!Number.isInteger(h)) return false;
     const by = typeof bot === 'string' && /^b\d{1,2}$/.test(bot) ? `${$sender.account}~${bot}` : $sender.account;
-    const nm = typeof name === 'string' ? name.slice(0, 12) : '';
+    const nm = typeof name === 'string' ? maskBad(name.slice(0, 12)) : '';
     return $lock(`town:${roomId}`, async () => {
       const s: any = await $room.getRoomState();
       const w: number[] = Array.isArray(s.wishes) ? s.wishes : [];
@@ -225,7 +227,7 @@ export class Server {
     const c = coll('town');
     await $lock(`board:${c}:${$sender.account}`, async () => {
       const mine = await this.myEntry(c);
-      const nick = name.trim().slice(0, 12) || mine?.nickname || '산타';
+      const nick = maskBad(String(name ?? '').trim().slice(0, 12)) || mine?.nickname || '산타';
       await $global.addCollectionItem(c, { account: $sender.account, nickname: nick, value: (mine?.value ?? 0) + 1, updatedAt: Date.now() }, { id: $sender.account });
     });
   }
@@ -309,7 +311,7 @@ export class Server {
   /** say hello in a hunt room: my name, and who the host is; the room's start time */
   async huntHello(name: unknown): Promise<{ host: string; startAt: number; started: boolean }> {
     const roomId = inRoom(); if (!isHunt(roomId)) throw new Error('Not a hunt room.');
-    const nick = typeof name === 'string' && name.trim() ? name.trim().slice(0, 12) : '산타';
+    const nick = typeof name === 'string' && name.trim() ? maskBad(name.trim().slice(0, 12)) : '산타';
     return $lock(`room:${roomId}`, async () => {
       const s: any = await $room.getRoomState(), users: string[] = s.$users ?? [];
       if (s.started) throw new Error('Already started.');
@@ -435,7 +437,9 @@ export class Server {
   async act(a: { k: string }): Promise<void> {
     inRoom();
     if (!a || typeof a.k !== 'string' || JSON.stringify(a).length > 2000) return;
-    await $room.broadcastToRoom('act', { ...a, a: $sender.account });
+    const m: any = { ...a, a: $sender.account };
+    if (a.k === 'chat') { if (typeof m.t === 'string') m.t = maskBad(m.t.slice(0, 60)); if (typeof m.n === 'string') m.n = maskBad(m.n.slice(0, 12)); } // chat and the name on it: bad words masked
+    await $room.broadcastToRoom('act', m);
   }
   /** the host's snapshot */
   async snap(s: any): Promise<void> {

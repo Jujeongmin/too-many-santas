@@ -6,6 +6,9 @@ import { buildTown } from '../src/town/build.ts';
 import { Player } from '../src/town/player.ts';
 import { Input } from '../src/town/input.ts';
 import { makeEdgeWall } from '../src/hunt/edgeWall.ts';
+import { playStory } from '../src/hunt/story.ts';
+import { hasBad, maskBad } from '../server/src/badwords.ts';
+import { KID_STEPS, Practice, SANTA_STEPS, type PracticeCtx } from '../src/hunt/practice.ts';
 import { buildSky } from '../src/render/sky.ts';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { loadSantaData } from '../src/game/actors.ts';
@@ -19,7 +22,7 @@ import { FREEZE_COOLDOWN, FREEZE_GRACE, FREEZE_MAX, FREEZE_MIN, FREEZE_RADIUS, F
 import { jailSpot } from '../src/hunt/jail.ts';
 import { joinHunt, type HuntNet, type Join, type MyRole, type Roles } from '../src/hunt/net.ts';
 import { SANTA_GO_SEC, KID_GO_SEC } from '../src/hunt/rules.ts';
-import { DANCES, URGE_FILL_SEC, URGE_FILL_VAR, DANCE_SEC, FORCED_SEC, DANCE_LOUD, FORCED_LOUD, KID_SEES_DANCE, DANCE_SUSPICION, DANCE_HEAR, DANCE_EVERY, DANCE_SWITCH, pickDance, airBits, airOf, danceOf, loudOf, songOf, pickSong, songFile, songTempo, DANCE_SONGS } from '../src/hunt/dance.ts';
+import { DANCES, URGE_FILL_SEC, URGE_FILL_VAR, DANCE_SEC, FORCED_SEC, DANCE_LOUD, FORCED_LOUD, KID_SEES_DANCE, DANCE_SUSPICION, DANCE_HEAR, DANCE_EVERY, danceHold, pickDance, airBits, airOf, danceOf, loudOf, songOf, pickSong, songFile, songTempo, DANCE_SONGS } from '../src/hunt/dance.ts';
 import { joinHub, addWin, topWins, renameOnBoard, loadProfile, saveProfile, type Hub, type HubState } from '../src/hunt/hub.ts';
 import { T as W, loudWord, applyLang, FONT, LANG, setLang, type Lang } from '../src/hunt/i18n.ts';
 import { placeSleigh, placeReindeer, stepDeer, type Deer } from '../src/hunt/mission-props.ts';
@@ -550,7 +553,7 @@ function watchMe(trying: boolean) {
 }
 // ------------------------------------------------------------------ the urge to dance (src/hunt/dance.ts)
 let urge = 0, urgeRate = 100 / URGE_FILL_SEC, lastClip = -1, forcedAt = -99, danced = false;
-let myDance: { t: number; clip: number; forced: boolean; heardAt: number; song: number } | null = null;
+let myDance: { t: number; clip: number; forced: boolean; heardAt: number; song: number; sw: number } | null = null;
 let lastSong = -1;
 /** my santa dances: one I let out (G / the button; it goes on until I move or press again) or one I could not hold in
  *  (a full gauge: FORCED_SEC, held in place, and loud). The kids hear it now and again while it lasts (the song itself
@@ -561,7 +564,7 @@ function startDance(forced: boolean) {
   if (!me || me.jailed || myDance || outcome || phase !== 'play' || myRole !== 'santa' || T < SANTA_GO_SEC || !DANCES.length) return;
   if (mg.isOpen) { if (!forced) return; mg.close(); }
   const clip = pickDance(lastClip); lastClip = clip;
-  lastSong = pickSong(lastSong); myDance = { t: 0, clip, forced, heardAt: 0, song: lastSong }; if (!forced) danced = true;
+  lastSong = pickSong(lastSong); myDance = { t: 0, clip, forced, heardAt: 0, song: lastSong, sw: danceHold(clip) }; if (!forced) danced = true;
   if (forced) forcedAt = T;
   mySound('dance', forced ? FORCED_LOUD : DANCE_LOUD, ''); // the kids' ears only: the song is the body's own
 }
@@ -573,11 +576,11 @@ function urgeStep(dt: number, moving: boolean) {
   if (myDance && !myDance.forced && moving) myDance = null; // I walked (or jumped) off: the dance is over
   if (myDance) {
     const d = myDance; d.t += dt;
-    urge = Math.max(0, urge - (100 / (d.forced ? FORCED_SEC : DANCE_SEC)) * dt);
+    urge = Math.max(0, urge - (100 / (d.forced ? FORCED_SEC : DANCE_SEC)) * dt * (prac ? 3 : 1)); // practice: quick, to see it work
     if (d.t - d.heardAt >= DANCE_EVERY) { d.heardAt = d.t; mySound('dance', d.forced ? FORCED_LOUD : DANCE_LOUD, ''); }
-    if (d.t >= (Math.floor((d.t - dt) / DANCE_SWITCH) + 1) * DANCE_SWITCH) { d.clip = pickDance(d.clip); lastClip = d.clip; } // on to another one, on the bar
+    if (d.t >= d.sw) { d.clip = pickDance(d.clip); lastClip = d.clip; d.sw = d.t + danceHold(d.clip); } // on to another one once this one has played through
     if (d.forced && d.t >= FORCED_SEC) { myDance = null; urge = 0; }
-  } else if (T >= SANTA_GO_SEC) { urge = Math.min(100, urge + urgeRate * dt); if (urge >= 100) startDance(true); }
+  } else if (T >= SANTA_GO_SEC && (!prac || prac.step === 'dance')) { urge = Math.min(100, urge + urgeRate * dt); if (urge >= 100) startDance(true); }
 }
 function stepFreezes() {
   for (let n = freezes.length - 1; n >= 0; n--) {
@@ -672,7 +675,7 @@ const goTo = (o: { x: number; z: number }, x: number, z: number) => (clearWay(o.
 function stepBot(b: Body, dt: number) {
   // a hop: up and down again, a thump on landing (heard like the player's; silent in a freeze, which it lands into)
   if (b.hop > 0 || b.vy > 0) { b.vy -= 12 * dt; b.hop += b.vy * dt; if (b.hop <= 0) { b.hop = 0; b.vy = 0; if (!frozen(b)) emit('step', b, 0.3); } }
-  if (botFrozen(b)) { b.speed = 0; b.sprint = 0; return; } // stop: no steps, the faked mission waits
+  if (botFrozen(b) && b !== pracReal) { b.speed = 0; b.sprint = 0; return; } // stop: no steps, the faked mission waits
   if (b.fake) { // a mission faked step by step at a person's pace, slipping now and then like one
     const f = b.fake; b.speed = 0; f.beat -= dt;
     if (f.beat <= 0) {
@@ -816,7 +819,7 @@ function stepBalls(dt: number) {
     if (hit.real) { // caught: the round ends with the last free santa; until then the santa goes to the snowman jail
       say(b.by, 'found'); noise('caught', hit.x, hit.y, hit.z, 1);
       if (bodies.some((o) => o.real && !o.jailed && o !== hit)) jailBody(hit); else outcome = 'caught';
-    } else { emit('grumble', hit, 0.4); b.by.stun = WRONG_HIT_COOLDOWN; b.by.susp.set(hit.slot, -4); say(b.by, 'wasBot'); }
+    } else { if (prac && b.by.mine) pc.botHit = true; emit('grumble', hit, 0.4); b.by.stun = WRONG_HIT_COOLDOWN; b.by.susp.set(hit.slot, -4); say(b.by, 'wasBot'); }
   }
 }
 
@@ -1153,7 +1156,9 @@ function kidCoach(dt: number): [string, string] {
 function coach(dt: number, spot: Spot | undefined, near: Spot | undefined) {
   const me = bodies[realSlot];
   let html = '', icon = '';
-  if (myRole === 'kid') [icon, html] = kidCoach(dt);
+  if (prac) { if (!spot && prac.step !== 'done') { const st = prac.step, list = prac.part === 'kid' ? KID_STEPS : SANTA_STEPS;
+    icon = PRAC_ICON[st] ?? ''; html = `<small class="pstep">${prac.part === 'kid' ? W.practice.kid : W.practice.santa} ${list.indexOf(st) + 1}/${list.length}</small> ${W.practice.steps[st as Exclude<typeof st, 'done'>](input.touch, KEY)}`; } }
+  else if (myRole === 'kid') [icon, html] = kidCoach(dt);
   else if (outcome || spot) html = ''; // the mission window and the result take the screen
   else if (me.jailed) { icon = 'jail'; html = W.jail.in; }
   else if (rescueT > 0) { icon = 'jail'; html = W.jail.freeing; }
@@ -1352,6 +1357,7 @@ const nowBtn = lobbyEl.querySelector('.now') as HTMLElement;
 let startNow = false; // the host pressed start
 nowBtn.addEventListener('click', () => { if (isHost && phase === 'lobby') startNow = true; });
 let lobbyNames = 1, lobbyStartAt = 0, lobbyKey = '', roleT = 0;
+const roleFg = roleEl.querySelector('.tmr .fg') as SVGCircleElement, roleNum = roleEl.querySelector('.tmr span') as HTMLElement;
 /** in the gathering: which body each other waiting person walks (mine is 0) */
 const lobbySlot = new Map<string, number>(); const LOBBY_MAX = 8;
 // ---------------------------------------------------------------- the lobby everyone walks in (src/hunt/hub.ts)
@@ -1363,7 +1369,7 @@ let hubJoining: Promise<void> | null = null;
 let hubMode = false, hub: Hub | null = null, hubGen = 0, myWaves = 0, hubKey = '', rankSent = false;
 const hubSeen = new Map<string, { t: number; n: string; w: number }>();
 const nameIn = $('hName') as HTMLInputElement, hubMeEl = $('hubMe'), rankEl = $('rank'), lobbyEndBtn = endEl.querySelector('.lobby') as HTMLButtonElement;
-let myName = (localStorage.getItem('hunt-name') ?? '').trim().slice(0, 12);
+let myName = (localStorage.getItem('hunt-name') ?? '').trim().slice(0, 12); if (hasBad(myName)) myName = '';
 if (!myName) { myName = `${W.hub.defName}${Math.floor(1000 + Math.random() * 9000)}`; localStorage.setItem('hunt-name', myName); }
 nameIn.value = myName;
 const myTag = () => { const me = bodies[realSlot]; if (me) dropMark(me); }; // my own name is on the tag up in the corner, not over my head
@@ -1373,7 +1379,8 @@ nameIn.addEventListener('focus', () => { keys.clear(); input.keys.clear(); if (d
 nameIn.addEventListener('blur', () => hubMeEl.classList.remove('editing'));
 nameIn.addEventListener('change', () => {
   const v = nameIn.value.trim().slice(0, 12);
-  if (v && v !== myName) { myName = v; localStorage.setItem('hunt-name', v); renameOnBoard(v); saveProfile({ name: v }); hubMeEl.classList.remove('saved'); void hubMeEl.offsetWidth; hubMeEl.classList.add('saved'); }
+  if (hasBad(v)) { hubMeEl.classList.remove('bad'); void hubMeEl.offsetWidth; hubMeEl.classList.add('bad'); } // a bad word: the box shakes and the old name stays
+  else if (v && v !== myName) { myName = v; localStorage.setItem('hunt-name', v); renameOnBoard(v); saveProfile({ name: v }); hubMeEl.classList.remove('saved'); void hubMeEl.offsetWidth; hubMeEl.classList.add('saved'); }
   nameIn.value = myName; myTag();
 });
 // the profile saved on the server wins over this browser's copy (the same person on another phone); a first visit
@@ -1391,10 +1398,11 @@ penEl.addEventListener('mousedown', (e) => e.preventDefault()); // keep the focu
 penEl.addEventListener('click', () => { audio(); if (document.activeElement === nameIn) nameIn.blur(); else { nameIn.focus(); nameIn.select(); } });
 /** into the lobby (from loading, the end card, a leave button): the town by the tree, then the room in the background */
 async function enterHub() {
+  pracStop();
   leaveNet(); rankEl.classList.remove('show'); startEl.classList.remove('friends', 'show');
   spectEnd(); mg.close(); endEl.classList.remove('show'); roleEl.classList.remove('show'); $('tasks').innerHTML = ''; // from a round: its windows and cards away
   document.body.classList.remove('kid', 'ended', 'frozen', 'spect'); bgmLevel(BGM_VOL); bgm.playbackRate = 1;
-  hubMode = true; hubSeen.clear(); myWaves = 0; hubKey = '';
+  hubMode = true; if (seen('hunt-story')) nudgeSolo(); hubSeen.clear(); myWaves = 0; hubKey = '';
   enterLobby(HUB_MAX); myTag();
   const gen = ++hubGen;
   if (hubJoining) await hubJoining; // one join at a time
@@ -1437,7 +1445,7 @@ function hubWave() { if (!hubMode || phase !== 'lobby') return; const me = bodie
 function friendFail(msg: string, fromHub: boolean) { if (fromHub) { enterHub(); startEl.classList.add('show', 'friends'); } friendMsg.textContent = msg; }
 $('hStart').addEventListener('click', () => { audio(); if (!startBusy && hubMode) startOnline(); });
 $('hFriend').addEventListener('click', () => { audio(); friendMsg.textContent = ''; codeIn.value = ''; startEl.classList.add('show', 'friends'); });
-$('hSolo').addEventListener('click', () => { audio(); if (startBusy) return; leaveHub(); startSolo(); });
+$('hSolo').addEventListener('click', () => { audio(); if (startBusy) return; if (!seen('hunt-practice')) { startPractice(); return; } leaveHub(); startSolo(); });
 $('hRank').addEventListener('click', () => { audio(); showRank(); });
 $('hWave').addEventListener('click', () => { audio(); hubWave(); });
 // touch: the press on touchstart; mouse: the click. A phone still sends a click after a short tap, and that second
@@ -1508,18 +1516,18 @@ const chatLine = () => net ? { acc: net.account, send: (m: object) => net!.send(
   : LOCAL_CHAT && phase !== 'menu' ? { acc: 'local-me', send: (m: object) => { chatShow({ ...m, a: 'local-me' }); dummyReply(); } } : null;
 function chatShow(m: any) {
   const line = chatLine(); if (!line || typeof m?.t !== 'string' || typeof m.a !== 'string') return;
-  const t = m.t.slice(0, 60).trim(); if (!t) return;
+  const t = maskBad(m.t.slice(0, 60).trim()); if (!t) return; // masked here too: the local chat and an old server
   const ghost = !!m.o && !!net, mine = m.a === line.acc;
   if (ghost && !mine && phase === 'play' && !outcome && !amOut()) return;
   const i = chatWho(m.a), ln = document.createElement('div'), who = document.createElement('b'); ln.className = 'ln';
-  who.textContent = roomNick[m.a] || (typeof m.n === 'string' && m.n.trim().slice(0, 12)) || `P${i + 1}`; who.style.color = CHAT_COLORS[i % CHAT_COLORS.length]; ln.append(who);
+  who.textContent = maskBad(roomNick[m.a] || (typeof m.n === 'string' && m.n.trim().slice(0, 12)) || `P${i + 1}`); who.style.color = CHAT_COLORS[i % CHAT_COLORS.length]; ln.append(who);
   if (ghost) { const g = document.createElement('i'); g.textContent = W.chat.out; ln.append(g); }
   ln.append(t); chatLog.append(ln);
   while (chatLog.children.length > 8) chatLog.firstElementChild!.remove();
   setTimeout(() => ln.classList.add('old'), 10000);
 }
 function chatOpen(on: boolean) {
-  if (on && !chatLine()) return;
+  if (on && (!chatLine() || document.body.classList.contains('force'))) return;
   chatEl.classList.toggle('open', on);
   if (on) { keys.clear(); input.keys.clear(); if (document.pointerLockElement) input.unlock(); chatIn.focus(); }
   else { chatIn.value = ''; chatIn.blur(); }
@@ -1534,6 +1542,7 @@ chatIn.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.isComposi
 chatIn.addEventListener('keyup', (e) => e.stopPropagation());
 $('chatGo').addEventListener('pointerdown', (e) => e.preventDefault()); // the box keeps the focus (and the phone its keyboard)
 $('chatGo').addEventListener('click', () => chatSend());
+chatEl.querySelector('.hint')!.addEventListener('click', (e) => { e.stopPropagation(); chatOpen(true); });
 $('chatBtn').addEventListener('click', () => { if (chatEl.classList.contains('open')) chatSend(); else chatOpen(true); });
 function leaveNet() {
   chatReset();
@@ -1664,7 +1673,7 @@ function lobbyWalk(dt: number, pr: Set<string>, me: Body | null) {
   if (moving) moved += dt;
   if (pr.has('dance') && DANCES.length) { if (lobbyDance >= 0) lobbyDance = -1; else { lobbyDance = pickDance(lastClip); lastClip = lobbyDance; lobbyDanceT = 0; lobbySong = lastSong = pickSong(lastSong); } }
   else if (moving) lobbyDance = -1;
-  else if (lobbyDance >= 0 && (lobbyDanceT += dt) >= DANCE_SWITCH) { lobbyDanceT -= DANCE_SWITCH; lobbyDance = pickDance(lobbyDance); lastClip = lobbyDance; } // another one, on the bar
+  else if (lobbyDance >= 0 && (lobbyDanceT += dt) >= danceHold(lobbyDance)) { lobbyDanceT = 0; lobbyDance = pickDance(lobbyDance); lastClip = lobbyDance; } // another one, on the bar
   player.step(dt, input.mx, input.my, input.yaw, input.sprint, pr.has('jump')); fence();
   if (me) {
     me.speed = Math.hypot(me.x - player.x, me.z - player.z) / dt; me.x = player.x; me.y = player.y; me.z = player.z; me.yaw = player.yaw; me.air = airBits(!player.ground, lobbyDance, false, lobbySong);
@@ -1766,7 +1775,170 @@ async function preload() {
   bootWhat = 'ready'; bootLabel(); clearInterval(bootTipT); clearInterval(bootCreep); bootPaint(100); setTimeout(() => bootEl.classList.add('done'), 250);
   loaded = true; startEl.classList.add('ready'); setStartBusy(startBusy);
   if (phase === 'menu') enterHub(); // loaded: into the lobby
+  if (!seen('hunt-story')) openStory(); // a first visit: the story over the lobby, then the nudge to practise
 }
+// ------------------------------------------------------------------ the first-visit story (src/hunt/story.ts)
+const seen = (k: string) => { try { return localStorage.getItem(k) === '1'; } catch { return true; } };
+const mark = (k: string, on = true) => { try { if (on) localStorage.setItem(k, '1'); else localStorage.removeItem(k); } catch { /* private mode */ } };
+let story: ReturnType<typeof playStory> | null = null, storySong: AudioBufferSourceNode | null = null, storyGain: GainNode | null = null;
+/** the song under the story: the first dance song, through the music volume (fetched now if it is not in yet) */
+function storyMusic() {
+  audio(); if (!ac) return;
+  bgmLevel(0);
+  const go = (b: AudioBuffer) => {
+    if (!story || storySong) return;
+    storyGain = ac!.createGain(); storyGain.gain.value = 0; storyGain.gain.setTargetAtTime(0.8, ac!.currentTime, 0.3); storyGain.connect(musicBus);
+    storySong = ac!.createBufferSource(); storySong.buffer = b; storySong.loop = true; storySong.connect(storyGain); storySong.start();
+  };
+  const b = songGet(0); if (b) go(b); else { const t = setInterval(() => { const x = songBuf.get(0); if (x) { clearInterval(t); go(x); } else if (!story) clearInterval(t); }, 200); }
+}
+function storyMusicStop() {
+  if (storySong && storyGain && ac) { const s = storySong, g = storyGain, t = ac.currentTime; g.gain.cancelScheduledValues(t); g.gain.setValueAtTime(g.gain.value, t); g.gain.linearRampToValueAtTime(0, t + 0.6); s.stop(t + 0.7); s.onended = () => { s.disconnect(); g.disconnect(); }; }
+  storySong = null; storyGain = null; bgmLevel(BGM_VOL);
+}
+function openStory() {
+  if (story) return;
+  if (document.pointerLockElement) input.unlock();
+  story = playStory({ lines: [...W.story.lines], tap: W.story.tap, skip: W.story.skip, go: W.story.go, onSound: storyMusic,
+    onEnd: (practise) => { story = null; storyMusicStop(); mark('hunt-story'); nudgeSolo(); if (practise && !seen('hunt-practice') && hubMode && !startBusy) startPractice(); } });
+}
+/** until practice is done (or skipped), the lobby's solo button wears a pointing finger and pulses */
+function nudgeSolo() {
+  const b = $('hSolo'), on = !seen('hunt-practice'); b.classList.toggle('nudge', on); b.dataset.nudge = W.practice.nudge;
+  document.body.classList.toggle('force', on && hubMode && !prac && !story);
+  forceTag.textContent = W.practice.nudge; forceSpot();
+}
+/** a newcomer must practise first: the lobby goes dark round the solo button, and a click anywhere else does nothing */
+const forceEl = $('force'), forceRing = forceEl.querySelector('.spot') as HTMLElement, forceTag = forceEl.querySelector('.tag') as HTMLElement;
+let forceKey = '';
+function forceSpot() {
+  if (!document.body.classList.contains('force')) return;
+  const r = $('hSolo').getBoundingClientRect(), k = `${r.left|0},${r.top|0},${r.width|0},${r.height|0}`; if (k === forceKey) return; forceKey = k;
+  const d = Math.max(r.width, r.height) + 18;
+  Object.assign(forceRing.style, { left: `${r.left + r.width / 2 - d / 2}px`, top: `${r.top + r.height / 2 - d / 2}px`, width: `${d}px`, height: `${d}px` });
+  Object.assign(forceTag.style, { left: `${r.left + r.width / 2}px`, top: `${r.top + r.height / 2 + d / 2 + 10}px` });
+}
+forceEl.addEventListener('click', (e) => {
+  const r = $('hSolo').getBoundingClientRect(), pad = 12;
+  if (e.clientX >= r.left - pad && e.clientX <= r.right + pad && e.clientY >= r.top - pad && e.clientY <= r.bottom + pad) $('hSolo').click();
+});
+// ------------------------------------------------------------------ practice rounds (src/hunt/practice.ts)
+// A newcomer's "혼자 하기": the solo round made small (a few santas round me, one kid, no clock, nothing to lose),
+// one step at a time with the coach tag saying what to do. The santa part, then the kid part, then the end card.
+let prac: Practice | null = null, pracReal: Body | null = null, pracBot: Body | null = null;
+const pc: PracticeCtx = { walked: 0, missions: 0, blendT: 0, danced: false, urge: 100, frozenOk: false, starUp: false, botHit: false, whistled: false, caught: false };
+let pracMis0 = 0, pracFreezeAt = -1, pracFreezeEnd = -99, pracTold = -99;
+/** the glowing ring to walk to (made once for the page) */
+const pracRing = new THREE.Mesh(new THREE.RingGeometry(0.95, 1.35, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffd35a, transparent: true, opacity: 0.85, depthWrite: false }));
+pracRing.visible = false; pracRing.renderOrder = 4; scene.add(pracRing);
+const PRAC_ICON: Record<string, string> = { move: 'role-santa', mission: 'm-wrap', blend: 'role-kid', dance: 'role-santa', freeze: 't-whistle', star: 'm-star', kmove: 'role-kid', kbot: 't-snowball', kwhistle: 't-whistle', kcatch: 't-snowball' };
+const open2 = (x: number, z: number) => floorAt(town, x, z, 0) < 0.3 && !blocked(x, z, 0);
+/** a free spot about r metres from (x, z) (in front first, if a direction is given) */
+function spotNear(x: number, z: number, r: number, yaw?: number) {
+  for (let i = 0; i < 40; i++) {
+    const a = yaw !== undefined && i < 12 ? yaw + (i - 6) * 0.18 : rand() * Math.PI * 2, rr = r * (0.8 + rand() * 0.4);
+    const px = Math.max(FENCE_LO + 2, Math.min(FENCE_HI - 2, x + Math.sin(a) * rr)), pz = Math.max(FENCE_LO + 2, Math.min(FENCE_HI - 2, z + Math.cos(a) * rr));
+    if (open2(px, pz)) return { x: px, z: pz };
+  }
+  return { x, z };
+}
+/** practice: the few santas stand round me, not spread over the town */
+function crowdNear(x: number, z: number) {
+  for (const b of bodies) { if (b.mine) continue; const p = spotNear(x, z, 5 + rand() * 9); b.x = b.px = p.x; b.z = b.pz = p.z; b.path = []; b.wait = R(0.5, 3); }
+}
+function startPractice() {
+  if (startBusy) return;
+  document.body.classList.remove('force');
+  leaveHub(); prac = new Practice(); document.body.classList.add('practice'); $('hSolo').classList.remove('nudge');
+  pracPart('santa');
+}
+function pracPart(part: 'santa' | 'kid') {
+  leaveNet(); mates = []; nBodies = 9; nKids = 1;
+  if (part === 'santa') { myRole = 'santa'; myKid = -1; begin(); pracReal = null; }
+  else { myRole = 'kid'; myKid = 0; begin(); pracReal = bodies[realSlot]; pracReal.mine = false; realSlot = -1; const k = kids[0]; player.place(k.x, k.z, player.yaw); }
+  roleEl.classList.remove('show'); roleT = 0; T = part === 'santa' ? SANTA_GO_SEC : KID_GO_SEC;
+  tasks = []; taskDone.clear(); renderTasks();
+  crowdNear(player.x, player.z);
+  if (part === 'santa') { const k = kids[0], p = spotNear(player.x, player.z, 20); k.x = p.x; k.z = p.z; k.path = []; }
+  else if (pracReal) { const p = spotNear(player.x, player.z, 9, input.yaw); pracReal.x = pracReal.px = p.x; pracReal.z = pracReal.pz = p.z; }
+  pracStep();
+}
+/** a step begins: what it needs is set up, what it counts starts from nothing */
+function pracStep() {
+  if (!prac) return;
+  const s = prac.step;
+  Object.assign(pc, { walked: 0, missions: 0, blendT: 0, danced: false, urge: 100, frozenOk: false, starUp: false, botHit: false, whistled: false, caught: false });
+  pracRing.visible = s === 'move' || s === 'kmove'; coachHtml = '';
+  if (pracRing.visible) { const p = spotNear(player.x, player.z, 10, input.yaw); pracRing.position.set(p.x, floorAt(town, p.x, p.z) + 0.04, p.z); }
+  if (s === 'mission') {
+    const me = bodies[realSlot]; let best: Spot | undefined, bd = 1e9;
+    for (const q of spots) { if (q.kind === 'tree' || q.y > 0.5) continue; const d = Math.hypot(q.x - me.x, q.z - me.z) + (q.kind === 'wrap' ? 0 : 12); if (d < bd) { bd = d; best = q; } }
+    tasks = best ? [best] : []; taskDone.clear(); renderTasks(); pracMis0 = missionsDone;
+  }
+  if (s === 'dance') urge = 85;
+  if (s === 'freeze') { pracFreezeAt = -1; pracFreezeEnd = -99; myDance = null; }
+  if (s === 'star') { meter = 100; renderTasks(); treeShow(); }
+  if (s === 'kmove' && !kids.length) pracPart('kid');
+  if (s === 'kbot') { const k = kids[myKid]; let best: Body | null = null, bd = 1e9; for (const b of bodies) { if (b === pracReal) continue; const d = Math.hypot(b.x - k.x, b.z - k.z); if (d < bd) { bd = d; best = b; } } pracBot = best; if (best) markBody(best, '▼', '#ffd35a'); }
+  if (s === 'kwhistle') { if (pracBot) dropMark(pracBot); pracBot = null; kidWhistled = false; }
+  if (s === 'kcatch') { const k = kids[myKid]; if (k) k.freezeCd = 0; }
+  if (s === 'done') pracEnd();
+}
+/** one frame of practice: count what happened, move the step on */
+function pracTick(dt: number) {
+  if (!prac) return;
+  const s = prac.step, me = bodies[realSlot], k = kids[myKid];
+  pracRing.scale.setScalar(1 + Math.sin(performance.now() / 260) * 0.08);
+  if ((s === 'move' || s === 'kmove') && Math.hypot(player.x - pracRing.position.x, player.z - pracRing.position.z) < 1.6) pc.walked = 8;
+  pc.missions = missionsDone - pracMis0; pc.urge = urge;
+  if (s === 'dance' && myDance) pc.danced = true;
+  if (s === 'blend' && me) { const ai = kids[0]; if (ai && Math.hypot(ai.x - me.x, ai.z - me.z) < 9 && me.speed < 5.2) pc.blendT += dt; }
+  if (s === 'freeze' && pracFreezeAt >= 0 && !freezes.length) { // the whistle is over: still all through, or heard moving (then again)
+    if (myTold === pracTold) pc.frozenOk = true; else { pracFreezeAt = -1; pracFreezeEnd = T; }
+  }
+  if (k) { k.balls = SNOWBALLS; if (kidWhistled) pc.whistled = true; }
+  if (pracReal && !pracReal.path.length && Math.hypot(pracReal.x - player.x, pracReal.z - player.z) > 14) { const p = spotNear(player.x, player.z, 7); pracReal.path = route(pracReal.x, pracReal.z, p.x, p.z, [0, 0]); }
+  if (prac.next(pc, dt)) {
+    if (prac.step === 'kmove') { pracToast(W.practice.doneSanta); pracPart('kid'); }
+    else if (prac.step === 'done') pracToast(W.practice.doneKid);
+    pracStep();
+  }
+}
+/** the practice kid (santa part): stays away, walks up to me to look (blend) and to whistle (freeze); never throws */
+function pracKid(k: Kid, dt: number) {
+  const me = bodies[realSlot]; k.cd = 9; if (!me || !prac || freezes.some((f) => f.by === k)) { k.spd = 0; return; }
+  const s = prac.step; if (s !== 'blend' && s !== 'freeze') { k.spd = 0; return; }
+  const d = Math.hypot(me.x - k.x, me.z - k.z);
+  if (s === 'freeze' && d < 6 && pracFreezeAt < 0 && T - pracFreezeEnd > 2) { pracTold = myTold; pracFreezeAt = T; k.freezeCd = 0; startFreeze(k); k.spd = 0; return; }
+  if (d > 3.5) { const end = k.path[k.path.length - 1]; if (!end || Math.hypot(end.x - me.x, end.z - me.z) > 3) k.path = d < 12 ? [{ x: me.x, z: me.z }] : goTo(k, me.x, me.z); } else k.path = [];
+  k.spd = walkTo(k, KID_WALK, dt);
+}
+/** a round's end in practice is a step done, not the end: the star (santa part), the real santa hit (kid part) */
+function pracOutcome() {
+  if (outcome === 'win') { starUp(); pc.starUp = true; }
+  else if (outcome === 'caught') pc.caught = true;
+  outcome = ''; mg.close();
+}
+let pracToastT = 0;
+function pracToast(t: string) { const el = $('pToast'); el.textContent = t; el.classList.remove('show'); void el.offsetWidth; el.classList.add('show'); clearTimeout(pracToastT); pracToastT = window.setTimeout(() => el.classList.remove('show'), 2400); }
+/** practice over (done or skipped): back in the lobby with the end card */
+function pracEnd() {
+  if (!prac) return;
+  pracStop(); mark('hunt-practice'); nudgeSolo();
+  input.unlock(); leaveNet(); enterHub();
+  const e = $('pEnd'); e.querySelector('h2')!.textContent = W.practice.endTitle; e.querySelector('p')!.textContent = W.practice.endText;
+  (e.querySelector('.play') as HTMLElement).textContent = W.practice.endPlay; (e.querySelector('.solo') as HTMLElement).textContent = W.practice.endSolo; e.classList.add('show');
+}
+function pracStop() {
+  if (!prac) return;
+  prac = null; pracRing.visible = false; document.body.classList.remove('practice'); mg.close();
+  if (pracBot) dropMark(pracBot); pracBot = null; pracReal = null;
+}
+$('pSkip').addEventListener('click', () => { audio(); pracEnd(); });
+$('pEnd').querySelector('.play')!.addEventListener('click', () => { audio(); $('pEnd').classList.remove('show'); if (!startBusy) startOnline(); });
+$('pEnd').querySelector('.solo')!.addEventListener('click', () => { audio(); $('pEnd').classList.remove('show'); if (startBusy) return; leaveHub(); startSolo(); });
+setEl.querySelector('.storyBtn')!.addEventListener('click', () => { settings(false); openStory(); });
+setEl.querySelector('.pracBtn')!.addEventListener('click', () => { settings(false); if (phase === 'play' && !prac) return; mark('hunt-practice', false); if (!prac) { if (!hubMode) { leaveNet(); enterHub().then(() => startPractice()); } else startPractice(); } });
 toMenu();
 preload();
 /** every word written once into the page (buttons, cards, the gear, the mission tags) in the current language */
@@ -1780,15 +1952,16 @@ function relabel() {
   gearEl.setAttribute('aria-label', W.set.open); mg.label(W.close);
   setEl.querySelector('h2')!.textContent = W.set.title; setEl.querySelector('.lLang')!.textContent = W.set.lang;
   setEl.querySelector('.lMusic')!.textContent = W.set.music; setEl.querySelector('.lSfx')!.textContent = W.set.sfx;
-  setEl.querySelector('.ok')!.textContent = W.set.done; setEl.querySelector('.lSens')!.textContent = W.set.sens; setEl.querySelector('.keysBtn')!.textContent = W.set.keys; setEl.querySelector('.quit')!.textContent = W.set.quit;
+  setEl.querySelector('.ok')!.textContent = W.set.done; setEl.querySelector('.lSens')!.textContent = W.set.sens; setEl.querySelector('.keysBtn')!.textContent = W.set.keys; setEl.querySelector('.quit')!.textContent = W.set.quit; setEl.querySelector('.storyBtn')!.textContent = W.story.again; setEl.querySelector('.pracBtn')!.textContent = W.story.practiceAgain;
   keysEl.querySelector('h2')!.textContent = W.keys.title; keysEl.querySelector('.ok')!.textContent = W.set.done; if (keysEl.classList.contains('show')) showKeys();
   for (const b of setEl.querySelectorAll<HTMLButtonElement>('.seg button')) b.classList.toggle('on', b.dataset.l === LANG);
   { const [main, sub] = W.title.split(/:\s*/); const h = startEl.querySelector('h1')!; h.textContent = main; if (sub) { const sp = document.createElement('small'); sp.textContent = sub; h.append(sp); } }
   bootTitle(); bootLabel(); bootTipShow();
+  story?.relabel([...W.story.lines], W.story.tap, W.story.skip, W.story.go); $('hSolo').dataset.nudge = W.practice.nudge; $('pSkip').textContent = W.practice.skip;
   for (const [id, t, sub] of [['bPlay', W.menu.play, W.menu.playSub], ['bFriend', W.menu.friend, W.menu.friendSub]] as const) { const b = $(id); b.querySelector('b')!.textContent = t; b.querySelector('small')!.textContent = sub; }
   (friendEl.querySelector('.make') as HTMLElement).textContent = W.menu.make; (friendEl.querySelector('.go') as HTMLElement).textContent = W.menu.join;
   (friendEl.querySelector('.back') as HTMLElement).textContent = W.menu.back; codeIn.placeholder = W.menu.codeHint;
-  (lobbyEl.querySelector('.alone') as HTMLElement).textContent = W.lobby.alone; leaveBtn.textContent = W.lobby.leave; $('leave').textContent = W.lobby.leave; $('chatBtn').textContent = W.chat.btn; $('chatGo').textContent = W.chat.send; chatIn.placeholder = W.chat.ph; friendMsg.textContent = '';
+  (lobbyEl.querySelector('.alone') as HTMLElement).textContent = W.lobby.alone; leaveBtn.textContent = W.lobby.leave; $('leave').textContent = W.lobby.leave; chatEl.querySelector('.hint .pc')!.textContent = W.chat.hint; chatEl.querySelector('.hint .tc')!.textContent = W.chat.hintTouch; $('chatBtn').textContent = W.chat.btn; $('chatGo').textContent = W.chat.send; chatIn.placeholder = W.chat.ph; friendMsg.textContent = '';
   // lines kept until they change: forget them so the next frame writes them in the new language
   lobbyKey = ''; lockKey = ''; coachHtml = ''; kidPanel = ''; hudSec = -1; hudMeter = -1;
   if (roleEl.classList.contains('show')) roleWords();
@@ -1803,7 +1976,7 @@ function relabel() {
   if (endEl.classList.contains('show')) showEnd();
 }
 relabel();
-(window as any).__h = { get tasks() { return tasks; }, JAIL, myStepLog, openMission, kidThrow, kidWhistle, cam, aimPoint, santaLift, bodies, kids, spots, player, freeLeg, blocked, floorAt: (x: number, z: number, y: number) => floorAt(town, x, z, y), keys, renderer, tree, mg, freezes, startFreeze, sfxCount, input, get audio() { return { state: ac?.state, loaded: Object.keys(sampleBuf).sort(), bgm: { playing: !bgm.paused, at: bgm.currentTime, town: townBus?.gain.value, level: bgmGain?.gain.value }, hearths, bellsAt, t: ac?.currentTime }; }, finish: (o: typeof outcome) => { outcome = o; showEnd(); mg.close(); }, get meter() { return meter; }, set meter(v: number) { meter = v; }, get T() { return T; }, treeSpot, hubWave, showRank,
+(window as any).__h = { get tasks() { return tasks; }, get prac() { return prac; }, pracTo: (st: string) => { if (!prac) return; (prac as any).step = st; if (st === 'kmove') { (prac as any).part = 'kid'; pracPart('kid'); } else pracStep(); }, get pc() { return pc; }, get pracRing() { return pracRing; }, JAIL, myStepLog, openMission, kidThrow, kidWhistle, cam, aimPoint, santaLift, bodies, kids, spots, player, freeLeg, blocked, floorAt: (x: number, z: number, y: number) => floorAt(town, x, z, y), keys, renderer, tree, mg, freezes, startFreeze, sfxCount, input, get audio() { return { state: ac?.state, loaded: Object.keys(sampleBuf).sort(), bgm: { playing: !bgm.paused, at: bgm.currentTime, town: townBus?.gain.value, level: bgmGain?.gain.value }, hearths, bellsAt, t: ac?.currentTime }; }, finish: (o: typeof outcome) => { outcome = o; showEnd(); mg.close(); }, get meter() { return meter; }, set meter(v: number) { meter = v; }, get T() { return T; }, treeSpot, hubWave, showRank,
   hubPing: () => { const me = bodies[realSlot]; if (me) hub?.send({ s: [r2(me.x), r2(me.y), r2(me.z), r2(me.yaw), 0, 0], n: myName, w: myWaves }); }, // a background tab draws no frames: tests send by hand
   startSolo, startOnline, hostAct, startDance, get urge() { return urge; }, set urge(v: number) { urge = v; }, get myDance() { return myDance; }, get songs() { return [...songs.values()].map((o) => ({ loud: o.loud, mine: o.mine, song: o.song, gain: o.g.gain.value })); }, get songBuf() { return [...songBuf.keys()]; }, AX, get lobbyDance() { return lobbyDance; },
   /** dev only: a round alone as kid 0 (one real santa among the bots, played by nobody), to try the throwing */
@@ -1834,11 +2007,17 @@ function frame(now: number) {
   requestAnimationFrame(frame);
   const dt = Math.min(0.05, (now - last) / 1000); last = now; fps = fps * 0.95 + (1 / Math.max(0.001, dt)) * 0.05;
   scaleRes(now);
-  if (setEl.classList.contains('show') || keysEl.classList.contains('show')) { input.keys.clear(); input.take(); input.mx = input.my = 0; } else input.poll();
+  if (document.body.classList.contains('force')) forceSpot();
+  if (document.body.classList.contains('force') || setEl.classList.contains('show') || keysEl.classList.contains('show')) { input.keys.clear(); input.take(); input.mx = input.my = 0; } else input.poll();
   const pr = input.take();
   if (phase === 'menu') { drawMenu(now, dt); return; }
+  if (roleT > 0 && phase === 'play') { // the card's ring runs out as the time to set off comes
+    const go = myRole === 'kid' ? KID_GO_SEC : SANTA_GO_SEC, left = Math.max(0, go - T);
+    roleFg.style.strokeDashoffset = String(100 - (left / go) * 100); const n = String(Math.ceil(left)); if (roleNum.textContent !== n) roleNum.textContent = n;
+  }
   if (roleT > 0 && phase === 'play' && T >= (myRole === 'kid' ? KID_GO_SEC : SANTA_GO_SEC)) { roleT = 0; roleEl.classList.remove('show'); } // the card goes as I may set off (a kid: after the santas' head start)
   lockHint();
+  if (prac && outcome && phase === 'play') pracOutcome(); // practice: a round's end (from anywhere: a click, the host) is a step done
   const me = bodies[realSlot] ?? null, myK = kids[myKid] ?? null;
   if (phase === 'lobby') { if (hubMode) hubTick(dt); else lobbyTick(); if (phase === 'lobby') lobbyWalk(dt, pr, me); }
   else if (!outcome) {
@@ -1866,14 +2045,16 @@ function frame(now: number) {
     if (open && mgDoneAt >= 0 && T - mgDoneAt > 0.6) mg.close();
     for (const s of spots) s.cool -= dt;
     rescueHold(dt);
+    if (prac) pracTick(dt);
     if (isHost) {
-      for (const b of bodies) { if (b.mine) continue; if (b.remote) { if (!b.jailed) follow(b, dt); } else if (!b.real && T >= SANTA_GO_SEC) stepBot(b, dt); }
+      for (const b of bodies) { if (b.mine) continue; if (b.remote) { if (!b.jailed) follow(b, dt); } else if ((!b.real || b === pracReal) && T >= SANTA_GO_SEC) stepBot(b, dt); }
       for (const e of events) for (const k of kids) if (!k.human) hear(k, e);
       events.length = 0;
-      for (const k of kids) { if (k.human) { if (!k.mine) follow(k, dt); stepHumanKid(k, dt); } else if (T >= KID_GO_SEC) stepKid(k, dt); }
+      for (const k of kids) { if (k.human) { if (!k.mine) follow(k, dt); stepHumanKid(k, dt); } else if (prac) pracKid(k, dt); else if (T >= KID_GO_SEC) stepKid(k, dt); }
       stepFreezes();
       stepBalls(dt); kidsOut();
-      if (T >= 300 + SANTA_GO_SEC && !outcome) outcome = 'timeout'; // five minutes from the off
+      if (T >= 300 + SANTA_GO_SEC && !outcome && !prac) outcome = 'timeout'; // five minutes from the off
+      if (outcome && prac) pracOutcome();
       if (outcome) { if (outcome === 'win') starUp(); reveal(bodies.filter((b) => b.real).map((b) => b.slot)); mg.close(); showEnd(); }
     } else {
       for (const b of bodies) if (!b.mine) follow(b, dt);
@@ -1924,7 +2105,7 @@ function frame(now: number) {
   mg.frost = Math.max(0, Math.min(1, (6 - kidD) / 3)); mg.update(dt);
   // the round ended outside this frame's own checks (the star hung in the window, or a person's action or leaving that the
   // host heard over the network): the end card, once
-  if (outcome && phase === 'play' && !endEl.classList.contains('show')) { if (outcome === 'win') starUp(); if (isHost) reveal(bodies.filter((b) => b.real).map((b) => b.slot)); mg.close(); showEnd(); }
+  if (outcome && phase === 'play' && !prac && !endEl.classList.contains('show')) { if (outcome === 'win') starUp(); if (isHost) reveal(bodies.filter((b) => b.real).map((b) => b.slot)); mg.close(); showEnd(); }
   kidSteps(dt);
   alerts();
   for (const s of spots) { s.mark.visible = openTask(s); const lab = s.mark.children[1]; if (!lab) continue;

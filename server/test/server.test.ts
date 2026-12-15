@@ -1,4 +1,12 @@
 describe('Weekly boards', () => {
+  test('a name with a bad word is refused', async (server) => {
+    server.connect({ account: 'z' });
+    let refused = false; try { await server.submitScore('wins', 1, '씨 발'); } catch { refused = true; }
+    expect(refused).toBe(true);
+    const ok = await server.submitScore('wins', 1, '산타');
+    expect(ok.entry.nickname).toBe('산타');
+  });
+
   test('wins add up over the week', async (server) => {
     server.connect({ account: 'a' });
     await server.submitScore('wins', 3, 'Alice');

@@ -10,6 +10,7 @@
 // random each time. Sources and licences are in src/hunt/char/dances/CREDITS.md.
 import type { DanceClip } from '../santa/anim.ts';
 
+import { holdFor, pickFresh } from './danceMix.ts';
 const mods = import.meta.glob('./char/dances/*.json', { eager: true, import: 'default' }) as Record<string, DanceClip>;
 export const DANCES: DanceClip[] = Object.keys(mods).sort().map((k) => mods[k]);
 
@@ -28,12 +29,16 @@ export const DANCE_HEAR = 14;
 /** how sure a kid gets, per second, of a santa it can see dancing within KID_SEES_DANCE metres */
 export const KID_SEES_DANCE = 20, DANCE_SUSPICION = 4;
 
-/** a random clip index (not the one just danced, when there is a choice) */
+/** the clips danced lately on this page (newest last): a pick skips the last few (src/hunt/danceMix.ts) */
+const recent: number[] = [];
+/** a random clip index, not one danced lately (`last` counts too, when there is a choice) */
 export function pickDance(last: number, rand: () => number = Math.random): number {
-  const n = DANCES.length; if (n <= 1) return 0;
-  let i = Math.floor(rand() * (n - 1)); if (i >= last) i++;
+  if (last >= 0 && recent[recent.length - 1] !== last) recent.push(last);
+  const i = pickFresh(DANCES.length, recent, rand); recent.push(i); if (recent.length > 12) recent.shift();
   return i;
 }
+/** seconds clip i holds before the next one (short loops play through a few times, long ones are cut) */
+export const danceHold = (i: number) => holdFor(DANCES[i]?.dur ?? DANCE_SWITCH);
 
 /** the dance songs (public/sfx/hunt/dance-song-<n>.ogg / .m4a, cut by tools/song-loop.py): each its own style, a loop
  *  of four bars cut on a downbeat; this is each one's tempo. Every dance picks one at random (not the last one), its
