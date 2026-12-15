@@ -116,6 +116,7 @@
     #alert > span { margin-top: -4%; padding: 6px 16px; border-radius: 14px; background: #f4e8cf; color: #4a2c16; font: 16px/1.3 var(--font-read, system-ui); white-space: nowrap; transform: rotate(-.8deg);
       box-shadow: 0 0 0 3px #b8864f, inset 0 0 0 5px #f4e8cf, inset 0 0 0 6px rgba(184,134,79,.5); }
     #alert > span em { font-style: normal; font: 22px/1 var(--font, system-ui); color: #7a1f16; margin: 0 2px; }
+    #alert > span:empty { display: none; }
     body.mg #alert { top: 4px; width: min(300px, 60vw); } body.mg #alert > span { display: none; }
     @keyframes alertIn { from { transform: translateX(-50%) translateY(-24px) rotate(-3deg) scale(.85); opacity: 0; } }
     @media (max-width: 640px) { #alert { top: max(200px, calc(var(--coachB, 0px) + 10px)); } #alert > span { font-size: 13px; padding: 5px 12px; } #alert > span em { font-size: 18px; } }
@@ -140,11 +141,11 @@
     body.touch.net:not(.mg) #chatBtn, body.touch.talk:not(.mg) #chatBtn, body.touch.localchat:not(.mg):not(.menu) #chatBtn { display: block; }
     body.spect #skills, body.spect #tAct, body.spect #tWhistle { display: none !important; }
     /* a kid's crosshair: the middle of the screen, where a throw goes (dim while the next snowball is not ready) */
-    #xhair { display: none; position: fixed; left: 50%; top: 50%; width: 40px; height: 40px; margin: -20px 0 0 -20px; pointer-events: none; z-index: 15; transition: opacity .15s, transform .15s; filter: drop-shadow(0 0 1px #1e1010) drop-shadow(0 0 1.5px rgba(30,16,16,.8)); }
+    #xhair { display: none; position: fixed; left: 50%; top: 50%; width: 28px; height: 28px; margin: -14px 0 0 -14px; pointer-events: none; z-index: 15; transition: opacity .15s, transform .15s; filter: drop-shadow(0 0 1px #1e1010) drop-shadow(0 0 1.5px rgba(30,16,16,.8)); }
     #xhair::before, #xhair::after { content: ''; position: absolute; }
-    #xhair::before { left: 18.5px; top: 0; width: 3px; height: 40px; background: linear-gradient(#fff 0 35%, transparent 35% 65%, #fff 65%); }
-    #xhair::after { top: 18.5px; left: 0; height: 3px; width: 40px; background: linear-gradient(90deg, #fff 0 35%, transparent 35% 65%, #fff 65%); }
-    #xhair i { position: absolute; left: 17px; top: 17px; width: 6px; height: 6px; border-radius: 50%; background: #ff5a44; }
+    #xhair::before { left: 13px; top: 0; width: 2px; height: 28px; background: linear-gradient(#fff 0 35%, transparent 35% 65%, #fff 65%); }
+    #xhair::after { top: 13px; left: 0; height: 2px; width: 28px; background: linear-gradient(90deg, #fff 0 35%, transparent 35% 65%, #fff 65%); }
+    #xhair i { position: absolute; left: 11.5px; top: 11.5px; width: 5px; height: 5px; border-radius: 50%; background: #ff5a44; }
     #xhair.wait { opacity: .35; transform: scale(.85); }
     body.kid:not(.menu):not(.lobby):not(.ended):not(.mg):not(.spect) #xhair { display: block; }
     #dbg { position: fixed; right: 12px; top: 12px; color: #cfe; font: 12px monospace; background: rgba(0,0,0,.55); padding: 8px 10px; border-radius: 6px; pointer-events: none; white-space: pre; }
