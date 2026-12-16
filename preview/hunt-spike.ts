@@ -517,7 +517,8 @@ const SANTA_RUN = { walk: 4.4, sprint: 6.6 }, KID_RUN = { walk: 5.2, sprint: 8.2
 let TH = 2.2;
 const KNOB = { hear: 1, err: 1 };
 /** a snowball flying straight: where it is, its velocity, how much further it may go */
-interface Ball { m: THREE.Mesh; x: number; y: number; z: number; vx: number; vy: number; vz: number; left: number; by: Kid; /** seen only: the host judges the hit */ vis?: boolean }
+interface Ball { m: THREE.Mesh; x: number; y: number; z: number; vx: number; vy: number; vz: number; left: number; by: Kid; /** seen only: the host judges the hit */ vis?: boolean;
+  /** touch: the locked santa; the ball turns after it all the way, so a moving one is hit too */ tgt?: Body }
 /** a throw flies straight at this speed (12 m in about half a second: a walking santa must be led) */
 const BALL_SPEED = 22;
 const balls: Ball[] = [];
@@ -775,19 +776,19 @@ function stepKid(k: Kid, dt: number) {
 function throwBall(k: Kid, b: Body) { const d = Math.hypot(b.x - k.x, b.z - k.z), lead = d / BALL_SPEED + 0.05; throwTo(k, b.x + Math.sin(b.yaw) * b.speed * lead, b.y + 1, b.z + Math.cos(b.yaw) * b.speed * lead); }
 /** a snowball from the kid's hand straight at (tx, ty, tz) and on, THROW_RANGE at most; snowballs never run out, a
  *  throw waits THROW_CD */
-function throwTo(k: Kid, tx: number, ty: number, tz: number) {
+function throwTo(k: Kid, tx: number, ty: number, tz: number, tgt?: Body) {
   k.cd = THROW_CD;
   const x0 = k.x, y0 = k.y + 1.25, z0 = k.z;
   let dx = tx - x0, dy = ty - y0, dz = tz - z0; const l = Math.hypot(dx, dy, dz);
   if (l < 0.3) { dx = Math.sin(k.yaw); dy = 0; dz = Math.cos(k.yaw); } else { dx /= l; dy /= l; dz /= l; }
   k.yaw = Math.atan2(dx, dz);
-  ballFly(k, x0, y0, z0, dx, dy, dz, false); noise('throw', k.x, k.y, k.z, 0.5);
-  if (net && isHost) netEv.push(['b', k.i, r2(x0), r2(y0), r2(z0), r2(dx * 1000) / 1000, r2(dy * 1000) / 1000, r2(dz * 1000) / 1000]);
+  ballFly(k, x0, y0, z0, dx, dy, dz, false, tgt); noise('throw', k.x, k.y, k.z, 0.5);
+  if (net && isHost) netEv.push(['b', k.i, r2(x0), r2(y0), r2(z0), r2(dx * 1000) / 1000, r2(dy * 1000) / 1000, r2(dz * 1000) / 1000, tgt ? tgt.slot : -1]);
 }
 /** a snowball in the air (vis: only seen; the host judges what it hits) */
-function ballFly(k: Kid, x: number, y: number, z: number, dx: number, dy: number, dz: number, vis: boolean) {
+function ballFly(k: Kid, x: number, y: number, z: number, dx: number, dy: number, dz: number, vis: boolean, tgt?: Body) {
   k.anim.throw(); const m = new THREE.Mesh(ballGeo, M.white); m.position.set(x, y, z); scene.add(m);
-  balls.push({ m, x, y, z, vx: dx * BALL_SPEED, vy: dy * BALL_SPEED, vz: dz * BALL_SPEED, left: THROW_RANGE, by: k, vis });
+  balls.push({ m, x, y, z, vx: dx * BALL_SPEED, vy: dy * BALL_SPEED, vz: dz * BALL_SPEED, left: tgt ? THROW_RANGE + 8 : THROW_RANGE, by: k, vis, tgt });
 }
 /** the santa a ball at (x, y, z) touches (a standing cylinder, radius 0.55 + the ball, 0 to 1.9 m) */
 const ballHits = (x: number, y: number, z: number) => bodies.find((o) => !o.jailed && Math.hypot(o.x - x, o.z - z) < 0.7 && y > o.y + o.hop - 0.1 && y < o.y + o.hop + 1.95);
@@ -807,6 +808,10 @@ function stepBalls(dt: number) {
     // the ground, or the end of the range
     const n = Math.max(1, Math.ceil(BALL_SPEED * dt / 0.2)), h = dt / n; let hit: Body | undefined, stop = false;
     for (let j = 0; j < n && !stop; j++) {
+      if (b.tgt && !b.tgt.jailed) { // homing: straight at the locked santa's chest every step
+        const t = b.tgt, ex = t.x - b.x, ey = t.y + t.hop + 1 - b.y, ez = t.z - b.z, l = Math.hypot(ex, ey, ez) || 1;
+        b.vx = ex / l * BALL_SPEED; b.vy = ey / l * BALL_SPEED; b.vz = ez / l * BALL_SPEED;
+      }
       b.x += b.vx * h; b.y += b.vy * h; b.z += b.vz * h; b.left -= BALL_SPEED * h;
       hit = ballHits(b.x, b.y, b.z);
       stop = !!hit || b.left <= 0 || b.y < floorAt(town, b.x, b.z, b.y + 0.3) || filled(town, b.x, b.z, b.y - 0.08, b.y + 0.08);
@@ -895,7 +900,9 @@ function hostAct(acc: string, a: any) {
     outcome = 'win'; noise('star', b.x, b.y + 3, b.z, 1); starUp();
   } else if (a.k === 'free' && b && !b.jailed && Math.hypot(b.x - JAIL.x, b.z - JAIL.z) < 3) freeJail();
   else if (a.k === 'throw' && k?.human && T >= KID_GO_SEC && !k.out && k.balls > 0 && k.cd <= 0 && k.stun <= 0) {
-    const x = Number(a.x), y = Number(a.y), z = Number(a.z); if (Number.isFinite(x) && Number.isFinite(y) && Number.isFinite(z)) throwTo(k, x, y, z);
+    const x = Number(a.x), y = Number(a.y), z = Number(a.z), ti = Number(a.t), tb = Number.isInteger(ti) ? bodies[ti] : undefined;
+    const tgt = tb && !tb.jailed && Math.hypot(tb.x - k.x, tb.z - k.z) <= THROW_RANGE + 1 ? tb : undefined; // a lock only in range
+    if (Number.isFinite(x) && Number.isFinite(y) && Number.isFinite(z)) throwTo(k, x, y, z, tgt);
   } else if (a.k === 'whistle' && k?.human && T >= KID_GO_SEC && !k.out && k.freezeCd <= 0 && k.stun <= 0) startFreeze(k);
 }
 function starUp() { tree.starLit = true; tree.set({ lv: 6, n: 0, goal: 20 }, true); }
@@ -930,7 +937,7 @@ function onSnap(s: any) {
   freezes.length = 0; for (const f of s.f) freezes.push({ by: kids[f[4]] ?? kids[0], x: f[0], z: f[1], t: f[2], end: f[3] });
   for (const e of s.e as any[]) {
     if (e[0] === 's') { if (realSlot >= 0 && e[6] === realSlot) continue; heard(e[1], e[2], e[3], e[4], e[5], e[6]); }
-    else if (e[0] === 'b') { const k = kids[e[1]]; if (k) ballFly(k, e[2], e[3], e[4], e[5], e[6], e[7], true); }
+    else if (e[0] === 'b') { const k = kids[e[1]]; if (k) ballFly(k, e[2], e[3], e[4], e[5], e[6], e[7], true, e[8] >= 0 ? bodies[e[8]] : undefined); }
     else if (e[0] === 'y') { const k = kids[e[1]]; if (k && ['whistleSay', 'missed', 'found', 'wasBot'].includes(e[2])) sayLocal(k, e[2]); }
   }
   if (Array.isArray(s.r)) realSeen = s.r;
@@ -1084,12 +1091,48 @@ function aimPoint() {
   AP.x = AO.x + AD.x * best; AP.y = AO.y + AD.y * best; AP.z = AO.z + AD.z * best; AP.ok = true; return AP;
 }
 function aim() {
-  const k = kids[myKid]; if (!k || outcome || k.out) return;
+  const k = kids[myKid]; if (!k || outcome || k.out) { lockOn(null); return; }
   const ready = k.cd <= 0 && k.stun <= 0 && T >= KID_GO_SEC;
   if (ready !== xhairReady) { xhairReady = ready; xhairEl.classList.toggle('wait', !ready); }
+  lockOn(input.touch ? pickLock(k) : null, ready);
+}
+// touch: aiming a crosshair with a thumb is too hard, so the kid locks onto a santa by itself: the one in range and in
+// sight nearest the middle of the view (kept while it stays fair, so the lock does not flicker), marked by a ring at
+// its feet and a pointer over its head. The throw button throws at it and the ball follows it, moving or not
+let lockB: Body | null = null;
+const lockMat = new THREE.MeshBasicMaterial({ color: 0xff5a44, transparent: true, opacity: 0.9, depthWrite: false, toneMapped: false });
+const lockMark = new THREE.Group();
+lockMark.add(new THREE.Mesh(new THREE.RingGeometry(0.62, 0.8, 32).rotateX(-Math.PI / 2), lockMat));
+const lockArrow = new THREE.Mesh(new THREE.ConeGeometry(0.2, 0.34, 4).rotateX(Math.PI), lockMat); lockArrow.position.y = 2.35; lockMark.add(lockArrow);
+lockMark.visible = false; scene.add(lockMark);
+/** the santa the kid locks onto (touch), or null */
+function pickLock(k: Kid): Body | null {
+  cam.getWorldDirection(AD); const fl = Math.hypot(AD.x, AD.z) || 1, fx = AD.x / fl, fz = AD.z / fl;
+  let best: Body | null = null, bestS = Infinity;
+  for (const b of bodies) {
+    if (b.jailed || !b.mesh.visible) continue;
+    const dx = b.x - k.x, dz = b.z - k.z, d = Math.hypot(dx, dz); if (d > THROW_RANGE || d < 0.3) continue;
+    const cos = (dx * fx + dz * fz) / d, keep = b === lockB; if (cos < (keep ? 0.35 : 0.6)) continue; // ahead: within ~53 deg (~70 kept)
+    if (!clearShot(k, b)) continue;
+    const sc = (1 - cos) * 14 + d * 0.12 - (keep ? 0.6 : 0); if (sc < bestS) { bestS = sc; best = b; }
+  }
+  return best;
+}
+/** nothing solid between the kid's hand and the santa's chest */
+function clearShot(k: Kid, b: Body) {
+  const x0 = k.x, y0 = k.y + 1.25, z0 = k.z, x1 = b.x, y1 = b.y + b.hop + 1, z1 = b.z, n = Math.ceil(Math.hypot(x1 - x0, z1 - z0) / 0.4);
+  for (let i = 1; i < n; i++) { const t = i / n, y = y0 + (y1 - y0) * t; if (filled(town, x0 + (x1 - x0) * t, z0 + (z1 - z0) * t, y - 0.08, y + 0.08)) return false; }
+  return true;
+}
+function lockOn(b: Body | null, ready = true) {
+  lockB = b; lockMark.visible = !!b;
+  if (!b) return;
+  lockMark.position.set(b.x, b.y + b.hop + 0.04, b.z); lockArrow.position.y = 2.35 + Math.sin(performance.now() / 160) * 0.08;
+  lockMat.opacity = ready ? 0.9 : 0.35;
 }
 function kidThrow() {
   const k = kids[myKid]; if (myRole !== 'kid' || !k || outcome || phase !== 'play' || T < KID_GO_SEC || k.out || k.cd > 0 || k.stun > 0) return;
+  if (input.touch && lockB) { const b = lockB; kidThrew = true; doAct({ k: 'throw', x: r2(b.x), y: r2(b.y + b.hop + 1), z: r2(b.z), t: b.slot }); return; }
   const p = aimPoint(); if (!p.ok) return;
   kidThrew = true; doAct({ k: 'throw', x: r2(p.x), y: r2(p.y), z: r2(p.z) });
 }
@@ -2032,7 +2075,7 @@ function relabel() {
   if (endEl.classList.contains('show')) showEnd();
 }
 relabel();
-(window as any).__h = { get tasks() { return tasks; }, get prac() { return prac; }, pracTo: (st: string) => { if (!prac) return; (prac as any).step = st; if (st === 'kmove') { (prac as any).part = 'kid'; pracPart('kid'); } else pracStep(); }, get pc() { return pc; }, get pracRing() { return pracRing; }, JAIL, myStepLog, openMission, kidThrow, kidWhistle, cam, aimPoint, santaLift, bodies, kids, spots, player, freeLeg, blocked, floorAt: (x: number, z: number, y: number) => floorAt(town, x, z, y), keys, renderer, tree, mg, freezes, startFreeze, sfxCount, input, get audio() { return { state: ac?.state, loaded: Object.keys(sampleBuf).sort(), bgm: { playing: !bgm.paused, at: bgm.currentTime, town: townBus?.gain.value, level: bgmGain?.gain.value }, hearths, bellsAt, t: ac?.currentTime }; }, finish: (o: typeof outcome) => { outcome = o; showEnd(); mg.close(); }, get meter() { return meter; }, set meter(v: number) { meter = v; }, get T() { return T; }, treeSpot, hubWave, showRank,
+(window as any).__h = { get tasks() { return tasks; }, get lock() { return lockB; }, get prac() { return prac; }, pracTo: (st: string) => { if (!prac) return; (prac as any).step = st; if (st === 'kmove') { (prac as any).part = 'kid'; pracPart('kid'); } else pracStep(); }, get pc() { return pc; }, get pracRing() { return pracRing; }, JAIL, myStepLog, openMission, kidThrow, kidWhistle, cam, aimPoint, santaLift, bodies, kids, spots, player, freeLeg, blocked, floorAt: (x: number, z: number, y: number) => floorAt(town, x, z, y), keys, renderer, tree, mg, freezes, startFreeze, sfxCount, input, get audio() { return { state: ac?.state, loaded: Object.keys(sampleBuf).sort(), bgm: { playing: !bgm.paused, at: bgm.currentTime, town: townBus?.gain.value, level: bgmGain?.gain.value }, hearths, bellsAt, t: ac?.currentTime }; }, finish: (o: typeof outcome) => { outcome = o; showEnd(); mg.close(); }, get meter() { return meter; }, set meter(v: number) { meter = v; }, get T() { return T; }, treeSpot, hubWave, showRank,
   hubPing: () => { const me = bodies[realSlot]; if (me) hub?.send({ s: [r2(me.x), r2(me.y), r2(me.z), r2(me.yaw), 0, 0], n: myName, w: myWaves }); }, // a background tab draws no frames: tests send by hand
   startSolo, startOnline, hostAct, startDance, get urge() { return urge; }, set urge(v: number) { urge = v; }, get myDance() { return myDance; }, get songs() { return [...songs.values()].map((o) => ({ loud: o.loud, mine: o.mine, song: o.song, gain: o.g.gain.value })); }, get songBuf() { return [...songBuf.keys()]; }, AX, get lobbyDance() { return lobbyDance; },
   /** dev only: a round alone as kid 0 (one real santa among the bots, played by nobody), to try the throwing */

@@ -148,6 +148,7 @@
     #xhair i { position: absolute; left: 11.5px; top: 11.5px; width: 5px; height: 5px; border-radius: 50%; background: #ff5a44; }
     #xhair.wait { opacity: .35; transform: scale(.85); }
     body.kid:not(.menu):not(.lobby):not(.ended):not(.mg):not(.spect) #xhair { display: block; }
+    body.touch #xhair { display: none !important; } /* touch locks onto a santa instead (the ring at its feet) */
     #dbg { position: fixed; right: 12px; top: 12px; color: #cfe; font: 12px monospace; background: rgba(0,0,0,.55); padding: 8px 10px; border-radius: 6px; pointer-events: none; white-space: pre; }
     /* the end card: a stitched felt sheet with a ribbon banner, the picture of how it ended, one line, and the felt
        again button. Banner words sit on the ribbon's front band (measured: 40% down the picture) */
