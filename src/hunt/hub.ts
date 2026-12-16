@@ -66,6 +66,11 @@ export async function loadProfile(): Promise<Profile | null> {
   const gs = await server(); if (!gs) return null;
   try { return await timeout(gs.remoteFunction('huntProfile', []) as Promise<Profile | null>, 8000); } catch { return null; }
 }
+/** take a nickname on the server: 'taken' when another account has it (case and spaces aside), 'off' without a server */
+export async function claimName(name: string): Promise<'ok' | 'taken' | 'off'> {
+  const gs = await server(); if (!gs) return 'off';
+  try { const r = await timeout(gs.remoteFunction('huntClaimName', [name]) as Promise<{ ok: boolean }>, 8000); return r.ok ? 'ok' : 'taken'; } catch { return 'off'; }
+}
 let pending: Profile = {}, pendingT: ReturnType<typeof setTimeout> | undefined;
 /** save some of my profile; changes close together (a slider dragged) go out as one call a moment later */
 export function saveProfile(p: Profile) {

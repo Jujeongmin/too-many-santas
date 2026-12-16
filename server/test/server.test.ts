@@ -201,6 +201,22 @@ describe('Hunt', () => {
     try { await server.huntSaveProfile({ name: 'x'.repeat(13) }); } catch (e) { bad++; }
     expect(bad).toBe(2);
   });
+  test('a nickname belongs to one account: the same name (case and spaces aside) is refused for anyone else', async (server) => {
+    server.connect({ account: 'n1' });
+    expect((await server.huntClaimName('Rudolph')).ok).toBe(true);
+    expect((await server.huntClaimName('Rudolph')).ok).toBe(true); // my own name again: fine
+    server.connect({ account: 'n2' });
+    expect((await server.huntClaimName(' rudolph ')).ok).toBe(false);
+    expect((await server.huntClaimName('Rud olph')).ok).toBe(false);
+    await server.huntSaveProfile({ name: 'Rudolph', sens: 90 }); // a taken name in a save is dropped, the rest kept
+    const p = await server.huntProfile(); expect(p.name).toBe(undefined); expect(p.sens).toBe(90);
+    expect((await server.huntClaimName('Comet')).ok).toBe(true);
+    server.connect({ account: 'n1' });
+    expect((await server.huntClaimName('Blitzen')).ok).toBe(true); // a new name frees the old one
+    server.connect({ account: 'n2' });
+    expect((await server.huntClaimName('Rudolph')).ok).toBe(true);
+    expect((await server.huntProfile()).name).toBe('Rudolph');
+  });
   test('friends rooms: a code to share, never in quick play, no timer, again after a round', async (server) => {
     server.connect({ account: 'f1' });
     const id = await server.huntFriendNew();

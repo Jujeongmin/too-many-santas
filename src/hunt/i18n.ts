@@ -68,7 +68,7 @@ interface Words {
   /** the lobby everyone walks in: its buttons, my name, the wave, the weekly board, the end card's way back */
   /** the loading screen: what is being made now, and tips that turn over while it loads */
   boot: { santas: string; kids: string; light: string; gifts: string; pics: string; ready: string; tips: string[] };
-  hub: { start: string; friend: string; solo: string; rank: string; wave: string; follow: string; here: (n: number) => string; name: string; defName: string; rename: string;
+  hub: { start: string; friend: string; solo: string; rank: string; wave: string; follow: string; here: (n: number) => string; name: string; defName: string; rename: string; taken: string;
     rankTitle: string; rankSub: string; rankEmpty: string; rankOff: string; wins: (n: number) => string; close: string; lobby: string };
   /** the role card at the start of an online round: [title, line] */
   role: { santa: [string, string]; santaTeam: (n: number) => string; kid: [string, string] };
@@ -152,7 +152,7 @@ const ko: Words = {
   chat: { ph: '할 말을 쓰세요', btn: '채팅', send: '보내기', out: '탈락', hint: 'Enter로 채팅', hintTouch: '눌러서 채팅' },
   boot: { santas: '산타 꿰매는 중', kids: '꼬마들 깨우는 중', light: '마을에 불 켜는 중', gifts: '선물 포장하는 중', pics: '거의 다 됐어요', ready: '준비 완료!',
     tips: ['똑같은 산타들 중 <b>진짜 산타</b>는 사람이 움직여요. 봇처럼 뛰지 말고 걸어야 안 들켜요.', '꼬마가 <b>호루라기</b>를 불면 모두 멈춰야 해요. 움직이면 눈 밟는 소리가 나요.', '선물 일을 다 해서 <b>트리에 별</b>을 달면 산타 승리!', '꼬마는 <b>3초마다</b> 눈덩이를 던져요. 봇을 맞히면 5초 동안 멍해져요.', '설정(톱니바퀴)에서 <b>조작법</b>과 마우스 감도를 볼 수 있어요.'] },
-  hub: { start: '시작하기', friend: '친구랑 하기', solo: '혼자 하기', rank: '랭킹', wave: '손 흔들기', follow: '제작자 팔로우', here: (n) => `${n}명`, name: '내 이름', defName: '산타', rename: '이름 바꾸기',
+  hub: { start: '시작하기', friend: '친구랑 하기', solo: '혼자 하기', rank: '랭킹', wave: '손 흔들기', follow: '제작자 팔로우', here: (n) => `${n}명`, name: '내 이름', defName: '산타', rename: '이름 바꾸기', taken: '이미 누가 쓰는 이름이에요',
     rankTitle: '이번 주 랭킹', rankSub: '산타로든 꼬마로든 이긴 판 수', rankEmpty: '아직 아무도 없어요. 첫 승리를 노려 봐요!', rankOff: '서버에 연결할 수 없어요', wins: (n) => `${n}승`, close: '닫기', lobby: '로비' },
   role: { santa: ['당신은 진짜 산타!', '봇 산타들 사이에 숨어 선물 임무를 해요. 꼬마들에게 들키면 안 돼요.'], santaTeam: (n) => `진짜 산타는 ${n}명. 동료 머리 위에 표시가 보여요.`, kid: ['당신은 꼬마!', '산타들 속에 진짜 산타가 숨어 있어요. 소리를 듣고 찾아 눈덩이를 던져요.'] },
   kid: { throw: '던지기', whistle: '호루라기', balls: '눈덩이', ready: '호루라기 준비', wait: (s) => `호루라기 ${s}초`, pile: '<b>탈락!</b> 자유 시점으로 지켜봐요. 금색 표시가 진짜 산타예요. 스페이스 위, C 아래', stunned: '봇을 맞혔어요! 잠깐 멍해요',
@@ -221,7 +221,7 @@ const en: Words = {
   chat: { ph: 'Say something', btn: 'Chat', send: 'Send', out: 'out', hint: 'Enter to chat', hintTouch: 'Tap to chat' },
   boot: { santas: 'Stitching santas', kids: 'Waking the kids', light: 'Lighting the town', gifts: 'Wrapping presents', pics: 'Almost there', ready: 'Ready!',
     tips: ['Among all the santas, the <b>real ones</b> are played by people. Walk, don’t run, like a bot to stay hidden.', 'When a kid blows the <b>whistle</b>, everyone must freeze. Moving crunches the snow.', 'Finish the present jobs and <b>hang the star</b> on the tree to win as a santa!', 'Kids can throw a snowball <b>every 3 s</b>. Hitting a bot leaves you dazed for 5 s.', 'The gear has the <b>controls</b> and mouse sensitivity.'] },
-  hub: { start: 'Play', friend: 'With friends', solo: 'Solo', rank: 'Ranking', wave: 'Wave', follow: 'Follow the maker', here: (n) => `${n} online`, name: 'My name', defName: 'Santa', rename: 'Change name',
+  hub: { start: 'Play', friend: 'With friends', solo: 'Solo', rank: 'Ranking', wave: 'Wave', follow: 'Follow the maker', here: (n) => `${n} online`, name: 'My name', defName: 'Santa', rename: 'Change name', taken: 'Someone already has that name',
     rankTitle: "This week's ranking", rankSub: 'Rounds won, as a santa or a kid', rankEmpty: 'Nobody yet. Go get the first win!', rankOff: 'Cannot reach the server', wins: (n) => `${n} ${n === 1 ? 'win' : 'wins'}`, close: 'Close', lobby: 'Lobby' },
   role: { santa: ["You're the real Santa!", 'Hide among the bot Santas and do the present jobs. Don\'t let the kids find you.'], santaTeam: (n) => `${n} real Santas. A mark shows over your teammates.`, kid: ["You're a kid!", 'The real Santa is hiding among the Santas. Listen, find them and throw a snowball.'] },
   kid: { throw: 'Throw', whistle: 'Whistle', balls: 'Snowballs', ready: 'Whistle ready', wait: (s) => `Whistle ${s}s`, pile: '<b>You\'re out!</b> Fly around and watch. Gold marks the real Santa. Space up, C down', stunned: 'That was a bot! Dazed for a bit',
@@ -290,7 +290,7 @@ const ja: Words = {
   chat: { ph: 'メッセージを書いてね', btn: 'チャット', send: '送信', out: '脱落', hint: 'Enterでチャット', hintTouch: 'タップでチャット' },
   boot: { santas: 'サンタをぬっています', kids: '子どもたちを起こしています', light: '町に明かりをつけています', gifts: 'プレゼントを包んでいます', pics: 'もうすぐです', ready: '準備OK！',
     tips: ['たくさんのサンタのうち<b>本物</b>は人が動かしています。ボットのように走らず歩こう。', '子どもが<b>笛</b>をふいたらみんなストップ。動くと雪の音がするよ。', 'プレゼントの仕事を終えて<b>ツリーに星</b>をかざればサンタの勝ち！', '子どもは<b>3秒ごと</b>に雪玉を投げられる。ボットに当てると5秒ぼーっとするよ。', '歯車の設定で<b>操作方法</b>とマウス感度を見られるよ。'] },
-  hub: { start: 'スタート', friend: '友だちと', solo: 'ひとりで', rank: 'ランキング', wave: '手をふる', follow: '作者をフォロー', here: (n) => `${n}人`, name: 'なまえ', defName: 'サンタ', rename: 'なまえを変える',
+  hub: { start: 'スタート', friend: '友だちと', solo: 'ひとりで', rank: 'ランキング', wave: '手をふる', follow: '作者をフォロー', here: (n) => `${n}人`, name: 'なまえ', defName: 'サンタ', rename: 'なまえを変える', taken: 'その名前はもう使われています',
     rankTitle: '今週のランキング', rankSub: 'サンタでも子どもでも勝った回数', rankEmpty: 'まだだれもいません。最初の1勝をめざそう！', rankOff: 'サーバーにつながりません', wins: (n) => `${n}勝`, close: 'とじる', lobby: 'ロビー' },
   role: { santa: ['あなたは本物のサンタ！', 'ボットのサンタにまぎれてお仕事しよう。子どもに見つかっちゃだめ。'], santaTeam: (n) => `本物のサンタは${n}人。仲間の頭の上に印が見えるよ。`, kid: ['あなたは子ども！', 'サンタの中に本物がかくれているよ。音を聞いて見つけ、雪玉を投げよう。'] },
   kid: { throw: '投げる', whistle: '笛', balls: '雪玉', ready: '笛OK', wait: (s) => `笛 ${s}秒`, pile: '<b>脱落！</b>自由視点で見守ろう。金色が本物のサンタ。スペースで上、Cで下', stunned: 'ボットだった！ちょっとぼんやり',

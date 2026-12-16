@@ -50,6 +50,10 @@ function checkBoard(board: unknown): BoardId {
 }
 /** a person's own settings, saved on the server (huntProfile, huntSaveProfile) */
 interface Profile { name?: string; music?: number; sfx?: number; sens?: number; lang?: 'ko' | 'en' | 'ja' }
+/** nicknames in use: one item per account ({ account, key, name }, id = the account), so a new name frees the old */
+const NAMES = 'huntNames';
+/** two names are the same name when they match without case, spaces or look-alike width forms */
+const nameKey = (n: string) => n.normalize('NFKC').toLowerCase().replace(/\s+/g, '');
 function checkName(nickname: unknown): string {
   const name = typeof nickname === 'string' ? nickname.trim() : '';
   if (name.length < 1 || name.length > 12) throw new Error('Nickname must be 1 to 12 characters.');
@@ -464,12 +468,32 @@ export class Server {
     return me.profile && typeof me.profile === 'object' ? me.profile as Profile : null;
   }
 
+  /** take a nickname: refused (ok false) when another account has it (case and spaces aside); my own is fine */
+  async huntClaimName(nickname: unknown): Promise<{ ok: boolean; name: string }> {
+    const name = checkName(nickname), ok = await this.takeName(name);
+    if (ok) await $lock(`profile:${$sender.account}`, async () => {
+      const me: any = await $global.getMyState(['profile']);
+      await $global.updateMyState({ profile: { ...(me.profile && typeof me.profile === 'object' ? me.profile : {}), name } }, { returnState: false });
+    });
+    return { ok, name };
+  }
+  /** (callable too, so it checks the name itself) */
+  async takeName(nickname: unknown): Promise<boolean> {
+    const name = checkName(nickname), key = nameKey(name);
+    return $lock(`name:${key}`, async () => {
+      const rows = await $global.getCollectionItems(NAMES, { filters: [{ field: 'key', operator: '==', value: key }] });
+      if (rows.some((r: any) => r.account !== $sender.account)) return false;
+      await $global.addCollectionItem(NAMES, { account: $sender.account, key, name }, { id: $sender.account });
+      return true;
+    });
+  }
+
   /** save some of the profile: only the fields given change; each is checked (a bad nickname is refused, a number is
    *  held to its range, anything else is dropped) */
   async huntSaveProfile(p: unknown): Promise<Profile> {
     if (!p || typeof p !== 'object') throw new Error('Invalid profile.');
     const q = p as Record<string, unknown>, next: Profile = {};
-    if ('name' in q) next.name = checkName(q.name);
+    if ('name' in q) { const n = checkName(q.name); if (await this.takeName(n)) next.name = n; } // a name someone else has is dropped
     const num = (k: 'music' | 'sfx' | 'sens', lo: number, hi: number) => {
       const v = q[k]; if (typeof v === 'number' && Number.isFinite(v)) next[k] = Math.min(hi, Math.max(lo, v));
     };

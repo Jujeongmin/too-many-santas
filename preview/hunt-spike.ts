@@ -23,7 +23,7 @@ import { jailSpot } from '../src/hunt/jail.ts';
 import { joinHunt, type HuntNet, type Join, type MyRole, type Roles } from '../src/hunt/net.ts';
 import { SANTA_GO_SEC, KID_GO_SEC } from '../src/hunt/rules.ts';
 import { DANCES, URGE_FILL_SEC, URGE_FILL_VAR, DANCE_SEC, FORCED_SEC, DANCE_LOUD, FORCED_LOUD, KID_SEES_DANCE, DANCE_SUSPICION, DANCE_HEAR, DANCE_EVERY, danceHold, pickDance, airBits, airOf, danceOf, loudOf, songOf, pickSong, songFile, songTempo, DANCE_SONGS } from '../src/hunt/dance.ts';
-import { joinHub, addWin, topWins, renameOnBoard, loadProfile, saveProfile, type Hub, type HubState } from '../src/hunt/hub.ts';
+import { joinHub, addWin, topWins, renameOnBoard, loadProfile, saveProfile, claimName, type Hub, type HubState } from '../src/hunt/hub.ts';
 import { T as W, loudWord, applyLang, FONT, LANG, setLang, type Lang } from '../src/hunt/i18n.ts';
 import { placeSleigh, placeReindeer, stepDeer, type Deer } from '../src/hunt/mission-props.ts';
 import { TownTree } from '../src/town/tree.ts';
@@ -1439,12 +1439,28 @@ nameIn.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === '
 nameIn.addEventListener('keyup', (e) => e.stopPropagation());
 nameIn.addEventListener('focus', () => { keys.clear(); input.keys.clear(); if (document.pointerLockElement) input.unlock(); hubMeEl.classList.add('editing'); });
 nameIn.addEventListener('blur', () => hubMeEl.classList.remove('editing'));
-nameIn.addEventListener('change', () => {
+const nameBad = () => { hubMeEl.classList.remove('bad'); void hubMeEl.offsetWidth; hubMeEl.classList.add('bad'); };
+const setMyName = (v: string) => { myName = v; localStorage.setItem('hunt-name', v); nameIn.value = v; myTag(); };
+nameIn.addEventListener('change', async () => {
   const v = nameIn.value.trim().slice(0, 12);
-  if (hasBad(v)) { hubMeEl.classList.remove('bad'); void hubMeEl.offsetWidth; hubMeEl.classList.add('bad'); } // a bad word: the box shakes and the old name stays
-  else if (v && v !== myName) { myName = v; localStorage.setItem('hunt-name', v); renameOnBoard(v); saveProfile({ name: v }); hubMeEl.classList.remove('saved'); void hubMeEl.offsetWidth; hubMeEl.classList.add('saved'); }
-  nameIn.value = myName; myTag();
+  nameIn.value = myName;
+  if (hasBad(v)) { nameBad(); return; } // a bad word: the box shakes and the old name stays
+  if (!v || v === myName) return;
+  // a name is one person's: another account's (case and spaces aside) is refused with a word why
+  const r = await claimName(v);
+  if (r === 'taken') { nameBad(); pracToast(W.hub.taken); return; }
+  setMyName(v); renameOnBoard(v); if (r === 'off') saveProfile({ name: v });
+  hubMeEl.classList.remove('saved'); void hubMeEl.offsetWidth; hubMeEl.classList.add('saved');
 });
+/** my name on arrival: taken already (someone else got it first) means a new one, the default kind rerolled, a chosen
+ *  one with two digits on the end */
+async function keepMyName() {
+  for (let i = 0; i < 4; i++) {
+    const r = await claimName(myName); if (r !== 'taken') return;
+    const dflt = new RegExp(`^(${[W.hub.defName, 'Santa', '산타', 'サンタ'].join('|')})\\d{4}$`).test(myName);
+    setMyName(dflt ? `${W.hub.defName}${Math.floor(1000 + Math.random() * 9000)}` : `${myName.slice(0, 10)}${Math.floor(10 + Math.random() * 90)}`);
+  }
+}
 // the profile saved on the server wins over this browser's copy (the same person on another phone); a first visit
 // saves what this browser has
 loadProfile().then((p) => {
@@ -1453,7 +1469,7 @@ loadProfile().then((p) => {
   for (const k of ['music', 'sfx'] as const) { const v = p[k]; if (typeof v === 'number') { const r = $(k === 'music' ? 'vMusic' : 'vSfx') as HTMLInputElement; r.value = String(Math.round(v * 100)); r.parentElement!.querySelector('b')!.textContent = r.value; setVol(k, v); } }
   if (typeof p.sens === 'number') setSens(p.sens);
   if (p.lang && p.lang !== LANG && !new URLSearchParams(location.search).has('lang')) { setLang(p.lang); relabel(); }
-}).catch(() => {});
+}).catch(() => {}).then(() => keepMyName());
 // the pencil: start editing (all of the name selected); while editing it is a tick that saves
 const penEl = hubMeEl.querySelector('.pen') as HTMLButtonElement;
 penEl.addEventListener('mousedown', (e) => e.preventDefault()); // keep the focus where it is, so the click decides

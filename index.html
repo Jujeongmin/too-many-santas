@@ -420,6 +420,12 @@
       .tarrow { width: 42px; height: 42px; margin: -21px 0 0 -21px; } .tarrow img { left: 7px; top: 7px; width: 28px; height: 28px; }
       .tarrow i::after { right: -7px; margin-top: -6px; border-left-width: 8px; border-top-width: 6px; border-bottom-width: 6px; }
     }
+    /* a phone: the head count right in the middle (the interface is small there, so it clears the meter), and the
+       gear, the chat and the buttons a little in from the frame */
+    @media (max-height: 520px) and (pointer: coarse), (max-height: 520px) and (max-width: 1000px) { #count { left: 50%; } }
+    body.touch #gear, body.touch #chatBtn { right: calc(max(10px, env(safe-area-inset-right)) + 14px); }
+    body.touch #chat { right: calc(max(10px, env(safe-area-inset-right)) + 14px); }
+    body.touch #tb { right: calc(max(16px, env(safe-area-inset-right)) + 18px); bottom: calc(max(16px, env(safe-area-inset-bottom)) + 12px); }
     /* settings on a phone on its side: two columns, so it fits the short screen (and scrolls if it still does not) */
     @media (max-height: 520px) and (pointer: coarse), (max-height: 520px) and (max-width: 1000px) {
       #settings { overflow-y: auto; align-items: safe center; }
