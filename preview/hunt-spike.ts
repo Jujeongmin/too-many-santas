@@ -2050,7 +2050,7 @@ function relabel() {
   gearEl.setAttribute('aria-label', W.set.open); mg.label(W.close);
   setEl.querySelector('h2')!.textContent = W.set.title; setEl.querySelector('.lLang')!.textContent = W.set.lang;
   setEl.querySelector('.lMusic')!.textContent = W.set.music; setEl.querySelector('.lSfx')!.textContent = W.set.sfx;
-  setEl.querySelector('.ok')!.textContent = W.set.done; setEl.querySelector('.lSens')!.textContent = W.set.sens; setEl.querySelector('.keysBtn')!.textContent = W.set.keys; setEl.querySelector('.quit')!.textContent = W.set.quit; setEl.querySelector('.storyBtn')!.textContent = W.story.again; setEl.querySelector('.pracBtn')!.textContent = W.story.practiceAgain;
+  setEl.querySelector('.ok')!.textContent = W.set.done; setEl.querySelector('.lSens')!.textContent = input.touch ? W.set.sensTouch : W.set.sens; setEl.querySelector('.keysBtn')!.textContent = W.set.keys; setEl.querySelector('.quit')!.textContent = W.set.quit; setEl.querySelector('.storyBtn')!.textContent = W.story.again; setEl.querySelector('.pracBtn')!.textContent = W.story.practiceAgain;
   keysEl.querySelector('h2')!.textContent = W.keys.title; keysEl.querySelector('.ok')!.textContent = W.set.done; if (keysEl.classList.contains('show')) showKeys();
   for (const b of setEl.querySelectorAll<HTMLButtonElement>('.seg.lang button')) b.classList.toggle('on', b.dataset.l === LANG);
   setEl.querySelector('.lGfx')!.textContent = W.set.gfx; for (const b of setEl.querySelectorAll<HTMLButtonElement>('.seg.gfx button')) b.textContent = W.set.gfxOpt[b.dataset.q as Gfx];

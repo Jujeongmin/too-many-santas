@@ -56,7 +56,7 @@ interface Words {
   /** the mission window's close button, read aloud only */
   close: string;
   /** the settings card: title, language, music, sound effects, done; the gear's spoken name */
-  set: { title: string; lang: string; music: string; sfx: string; done: string; open: string; sens: string; keys: string; quit: string; gfx: string; gfxOpt: { low: string; mid: string; high: string } };
+  set: { title: string; lang: string; music: string; sfx: string; done: string; open: string; sens: string; sensTouch: string; keys: string; quit: string; gfx: string; gfxOpt: { low: string; mid: string; high: string } };
   /** the controls card (settings, and the lobby's button): [key, what it does] rows, one list for a keyboard, one for a phone */
   keys: { title: string; pc: [string, string][]; touch: [string, string][] };
   /** the first card: play alone (with AI kids) or with people online */
@@ -142,7 +142,7 @@ const ko: Words = {
   end: { win: ['산타 승리!', '별을 달았어요. 아무도 진짜 산타를 몰랐어요.'], caught: (s) => ['꼬마 승리!', `${s}초 만에 진짜 산타가 들켰어요.`], timeout: ['꼬마 승리!', '시간이 다 됐어요. 선물을 다 못 돌렸어요.'], out: ['산타 승리!', '꼬마들이 눈덩이를 다 써 버렸어요.'] },
   click: '클릭',
   close: '닫기',
-  set: { title: '설정', lang: '언어', music: '음악', sfx: '효과음', done: '확인', open: '설정 열기', sens: '마우스 감도', keys: '조작법', quit: '로비로 나가기', gfx: '그래픽', gfxOpt: { low: '낮음', mid: '보통', high: '높음' } },
+  set: { title: '설정', lang: '언어', music: '음악', sfx: '효과음', done: '확인', open: '설정 열기', sens: '마우스 감도', sensTouch: '화면 돌리기 감도', keys: '조작법', quit: '로비로 나가기', gfx: '그래픽', gfxOpt: { low: '낮음', mid: '보통', high: '높음' } },
   keys: { title: '조작법',
     pc: [['W A S D', '걷기'], ['Shift', '달리기'], ['Space', '점프'], ['마우스', '둘러보기 (드래그, 또는 Tab으로 잠그고)'], ['Tab', '마우스 잠그기 / 풀기'], ['Enter', '채팅'], ['F', '로비에서 손 흔들기'],
       ['E', '산타: 가까운 선물 일 하기'], ['G', '산타: 몰래 춤추기 (춤 게이지 비우기)'], ['클릭 / F', '꼬마: 조준점으로 눈덩이 던지기'], ['Q', '꼬마: 호루라기 (모두 얼음)'], ['R', '끝난 뒤 다시 하기'], ['Esc', '창 닫기']],
@@ -211,7 +211,7 @@ const en: Words = {
   end: { win: ['Santa Wins!', 'The star is up. Nobody spotted the real Santa.'], caught: (s) => ['Kids Win!', `The real Santa was spotted after ${s} s.`], timeout: ['Kids Win!', "Time's up. Not every present went out."], out: ['Santa Wins!', 'The kids ran out of snowballs.'] },
   click: 'Click',
   close: 'Close',
-  set: { title: 'Settings', lang: 'Language', music: 'Music', sfx: 'Sound effects', done: 'Done', open: 'Open settings', sens: 'Mouse sensitivity', keys: 'Controls', quit: 'Leave to the lobby', gfx: 'Graphics', gfxOpt: { low: 'Low', mid: 'Medium', high: 'High' } },
+  set: { title: 'Settings', lang: 'Language', music: 'Music', sfx: 'Sound effects', done: 'Done', open: 'Open settings', sens: 'Mouse sensitivity', sensTouch: 'Look sensitivity', keys: 'Controls', quit: 'Leave to the lobby', gfx: 'Graphics', gfxOpt: { low: 'Low', mid: 'Medium', high: 'High' } },
   keys: { title: 'Controls',
     pc: [['W A S D', 'Walk'], ['Shift', 'Run'], ['Space', 'Jump'], ['Mouse', 'Look around (drag, or lock it with Tab)'], ['Tab', 'Lock / free the mouse'], ['Enter', 'Chat'], ['F', 'Wave in the lobby'],
       ['E', 'Santa: do the nearby present job'], ['G', 'Santa: sneak a dance (empties the dance gauge)'], ['Click / F', 'Kid: throw a snowball at the crosshair'], ['Q', 'Kid: whistle (everyone freezes)'], ['R', 'Play again after a round'], ['Esc', 'Close a window']],
@@ -280,7 +280,7 @@ const ja: Words = {
   end: { win: ['サンタの勝ち！', '星をかざったよ。だれも本物のサンタに気づかなかった。'], caught: (s) => ['子どもの勝ち！', `${s}秒で本物のサンタが見つかった。`], timeout: ['子どもの勝ち！', '時間切れ。プレゼントを配りきれなかった。'], out: ['サンタの勝ち！', '子どもたちが雪玉を使い切った。'] },
   click: 'クリック',
   close: '閉じる',
-  set: { title: '設定', lang: '言語', music: '音楽', sfx: '効果音', done: 'OK', open: '設定を開く', sens: 'マウス感度', keys: '操作方法', quit: 'ロビーにもどる', gfx: 'グラフィック', gfxOpt: { low: '低', mid: '中', high: '高' } },
+  set: { title: '設定', lang: '言語', music: '音楽', sfx: '効果音', done: 'OK', open: '設定を開く', sens: 'マウス感度', sensTouch: '視点の感度', keys: '操作方法', quit: 'ロビーにもどる', gfx: 'グラフィック', gfxOpt: { low: '低', mid: '中', high: '高' } },
   keys: { title: '操作方法',
     pc: [['W A S D', '歩く'], ['Shift', '走る'], ['Space', 'ジャンプ'], ['マウス', '見回す（ドラッグ、またはTabで固定）'], ['Tab', 'マウス固定 / 解除'], ['Enter', 'チャット'], ['F', 'ロビーで手をふる'],
       ['E', 'サンタ：近くのプレゼントの仕事'], ['G', 'サンタ：こっそりダンス（ダンスゲージを空に）'], ['クリック / F', '子ども：照準に雪玉を投げる'], ['Q', '子ども：笛（みんなストップ）'], ['R', '終わったらもう一回'], ['Esc', 'ウィンドウを閉じる']],

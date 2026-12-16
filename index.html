@@ -123,7 +123,9 @@
     /* chat with the room: the last 8 lines stay on screen (older ones a little dimmer); Enter (or the button on a phone) opens the box */
     #chat { position: fixed; left: max(12px, env(safe-area-inset-left)); bottom: 46px; z-index: 55; width: min(360px, 62vw); display: none; flex-direction: column; gap: 3px; pointer-events: none; }
     body.net #chat, body.talk #chat, body.localchat:not(.menu) #chat { display: flex; }
-    body.touch #chat { bottom: auto; top: calc(max(10px, env(safe-area-inset-top)) + 150px); }
+    /* touch: under the 채팅 button on the right (the left holds the job list and the stick); the button is the way in, so no pill */
+    body.touch #chat { bottom: auto; left: auto; right: max(10px, env(safe-area-inset-right)); top: calc(max(10px, env(safe-area-inset-top)) + 98px); align-items: flex-end; width: min(320px, 46vw); }
+    body.touch #chat .ln { align-self: flex-end; } body.touch #chat .hint { display: none !important; }
     #chat .log { display: flex; flex-direction: column; gap: 3px; }
     #chat .ln { align-self: flex-start; max-width: 100%; padding: 3px 9px; border-radius: 10px; background: rgba(20,14,30,.55); color: #fff6e6; font: 600 14px/1.35 system-ui, sans-serif; text-shadow: 0 1px 2px #0008; overflow-wrap: anywhere; transition: opacity .6s; }
     #chat .ln.old { opacity: .8; } #chat.open .ln.old { opacity: 1; }
@@ -417,6 +419,13 @@
       /* the arrows to the jobs are placed in px by the page: made smaller in place, not zoomed */
       .tarrow { width: 42px; height: 42px; margin: -21px 0 0 -21px; } .tarrow img { left: 7px; top: 7px; width: 28px; height: 28px; }
       .tarrow i::after { right: -7px; margin-top: -6px; border-left-width: 8px; border-top-width: 6px; border-bottom-width: 6px; }
+    }
+    /* settings on a phone on its side: two columns, so it fits the short screen (and scrolls if it still does not) */
+    @media (max-height: 520px) and (pointer: coarse), (max-height: 520px) and (max-width: 1000px) {
+      #settings { overflow-y: auto; align-items: safe center; }
+      #settings .felt { width: 640px; max-width: none; display: grid; grid-template-columns: 1fr 1fr; column-gap: 24px; align-items: start; padding: 12px 22px 14px; }
+      #settings h2, #settings .btns, #settings .quit { grid-column: 1 / -1; } #settings h2 { margin: 0; }
+      #settings .row { margin-top: 8px; } #settings .btns { margin-top: 12px; } #settings .btns.more { margin-top: 8px; } #settings .quit { margin-top: 8px; }
     }
     @media (min-height: 521px) and (max-height: 700px) and (pointer: coarse) {
       #hud, #tasks, #end, #coach, #tb, #leave, #hub, #hubMe, #hFollow, #hWave, #hDance, #rank, #alert, #chat, #chatBtn, #gear, #settings, #keys, #skills, #count, #lobby, #lockTip, #role, #pSkip, #pToast, #pEnd .felt { zoom: .84; }
