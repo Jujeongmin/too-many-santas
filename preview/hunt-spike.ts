@@ -410,16 +410,19 @@ function play(kind: string, x: number, y: number, z: number, loud: number, own =
 /** the dance song: the dancer's song (its number comes with the dance) looped from each dancing body for as long as it
  *  dances. A sneak dance's is heard by others only within DANCE_HEAR metres, a forced one's across the street (louder);
  *  my own always. Mine goes straight out, the others' through the town (ducked in a freeze).
- *  Songs are fetched and decoded when first danced to, not with the rest (decoded, each is ~1.5 MB: a phone keeps at
- *  most SONG_KEEP of them, dropping the longest unused one not playing) */
+ *  The files (~80 KB each) are all fetched once the town is warm (warmSongs) and kept; decoded, each is ~1.5 MB, so a
+ *  phone keeps at most SONG_KEEP decoded, dropping the longest unused one not playing. My next song is picked ahead
+ *  and decoded ahead, so a dance starts with its song and no wait (a phone stalled on the first dance before) */
 const songs = new Map<THREE.Object3D, { s: AudioBufferSourceNode; g: GainNode; p: PannerNode; loud: boolean; mine: boolean; song: number; seen: number }>();
+const songBytes = new Map<number, ArrayBuffer>();
+const songFetch = (n: number) => songBytes.has(n) ? Promise.resolve(songBytes.get(n)!) : fetch(`sfx/hunt/${songFile(n)}.${AX}`).then((r) => r.arrayBuffer()).then((a) => { songBytes.set(n, a); return a; });
 const songBuf = new Map<number, AudioBuffer>(), songLoading = new Set<number>(), songUsed = new Map<number, number>(), SONG_KEEP = 4;
 let songFrame = 0;
 function songGet(n: number): AudioBuffer | undefined {
   songUsed.set(n, performance.now());
   const b = songBuf.get(n); if (b || songLoading.has(n) || !ac) return b;
   songLoading.add(n);
-  fetch(`sfx/hunt/${songFile(n)}.${AX}`).then((r) => r.arrayBuffer()).then((a) => ac!.decodeAudioData(a)).then((buf) => {
+  songFetch(n).then((a) => ac!.decodeAudioData(a.slice(0))).then((buf) => { // decoding takes the bytes: a copy goes
     songBuf.set(n, buf);
     const playing = new Set([...songs.values()].map((o) => o.song));
     while (songBuf.size > SONG_KEEP) {
@@ -556,7 +559,15 @@ function watchMe(trying: boolean) {
 // ------------------------------------------------------------------ the urge to dance (src/hunt/dance.ts)
 let urge = 0, urgeRate = 100 / URGE_FILL_SEC, lastClip = -1, forcedAt = -99, danced = false;
 let myDance: { t: number; clip: number; forced: boolean; heardAt: number; song: number; sw: number } | null = null;
-let lastSong = -1;
+let lastSong = -1, nextSong = pickSong(-1);
+/** my song for a dance: the one picked (and decoded) ahead, and the one after it picked and decoded now */
+function takeSong() { lastSong = nextSong; nextSong = pickSong(lastSong); songGet(nextSong); return lastSong; }
+/** once the town is warm: every song file fetched, one after another, and my first song decoded once sound is on */
+async function warmSongs() {
+  for (let n = 0; n < DANCE_SONGS; n++) await songFetch(n).catch(() => {});
+  while (!ac) await new Promise((r) => setTimeout(r, 500));
+  songGet(nextSong);
+}
 /** my santa dances: one I let out (G / the button; it goes on until I move or press again) or one I could not hold in
  *  (a full gauge: FORCED_SEC, held in place, and loud). The kids hear it now and again while it lasts (the song itself
  *  plays from the body: danceSongs) */
@@ -566,7 +577,7 @@ function startDance(forced: boolean) {
   if (!me || me.jailed || myDance || outcome || phase !== 'play' || myRole !== 'santa' || T < SANTA_GO_SEC || !DANCES.length) return;
   if (mg.isOpen) { if (!forced) return; mg.close(); }
   const clip = pickDance(lastClip); lastClip = clip;
-  lastSong = pickSong(lastSong); myDance = { t: 0, clip, forced, heardAt: 0, song: lastSong, sw: danceHold(clip) }; if (!forced) danced = true;
+  myDance = { t: 0, clip, forced, heardAt: 0, song: takeSong(), sw: danceHold(clip) }; if (!forced) danced = true;
   if (forced) forcedAt = T;
   mySound('dance', forced ? FORCED_LOUD : DANCE_LOUD, ''); // the kids' ears only: the song is the body's own
 }
@@ -1756,7 +1767,7 @@ let lobbyDance = -1, lobbyDanceT = 0, lobbySong = 0;
 function lobbyWalk(dt: number, pr: Set<string>, me: Body | null) {
   const moving = Math.abs(input.mx) + Math.abs(input.my) > 0.05 || pr.has('jump');
   if (moving) moved += dt;
-  if (pr.has('dance') && DANCES.length) { if (lobbyDance >= 0) lobbyDance = -1; else { lobbyDance = pickDance(lastClip); lastClip = lobbyDance; lobbyDanceT = 0; lobbySong = lastSong = pickSong(lastSong); } }
+  if (pr.has('dance') && DANCES.length) { if (lobbyDance >= 0) lobbyDance = -1; else { lobbyDance = pickDance(lastClip); lastClip = lobbyDance; lobbyDanceT = 0; lobbySong = takeSong(); } }
   else if (moving) lobbyDance = -1;
   else if (lobbyDance >= 0 && (lobbyDanceT += dt) >= danceHold(lobbyDance)) { lobbyDanceT = 0; lobbyDance = pickDance(lobbyDance); lastClip = lobbyDance; } // another one, on the bar
   player.step(dt, input.mx, input.my, input.yaw, input.sprint, pr.has('jump')); fence();
@@ -1868,6 +1879,7 @@ async function preload() {
   mg.clear(); document.body.classList.remove('warm');
   await pics;
   warmed = true; for (const f of warmWait.splice(0)) f();
+  void warmSongs();
 }
 /** the round's own things (mission windows, card pictures) are made behind the lobby: a start waits for them */
 let warmed = false; const warmWait: (() => void)[] = [];
