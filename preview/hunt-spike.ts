@@ -533,8 +533,9 @@ const freezes: Freeze[] = [];
 const inFreeze = (b: { x: number; z: number }, f: Freeze) => Math.hypot(b.x - f.x, b.z - f.z) <= FREEZE_RADIUS;
 /** is this point inside any freeze going on now (two overlapping freezes hold until the later release) */
 const frozen = (b: { x: number; z: number }) => freezes.some((f) => inFreeze(b, f));
-/** a bot hears the whistle and stops a moment later, like a person would (0.35 to 0.65 s, its own each) */
-const botReact = (b: Body) => 0.35 + ((Math.sin(b.slot * 91.7 + 13.1) * 43758.5453) % 1 + 1) % 1 * 0.3;
+/** a bot hears the whistle and stops a moment later, like a person would (0.2 to 0.4 s, its own each) */
+const BOT_REACT_MIN = 0.2, BOT_REACT_MAX = 0.4;
+const botReact = (b: Body) => BOT_REACT_MIN + ((Math.sin(b.slot * 91.7 + 13.1) * 43758.5453) % 1 + 1) % 1 * (BOT_REACT_MAX - BOT_REACT_MIN);
 const botFrozen = (b: Body) => freezes.some((f) => inFreeze(b, f) && T >= f.t + botReact(b));
 /** the freeze I am in, if any */
 const myFreeze = () => { const me = bodies[realSlot]; return me && !me.jailed ? freezes.find((f) => inFreeze(me, f)) : undefined; };
@@ -675,7 +676,11 @@ const goTo = (o: { x: number; z: number }, x: number, z: number) => (clearWay(o.
 
 function stepBot(b: Body, dt: number) {
   // a hop: up and down again, a thump on landing (heard like the player's; silent in a freeze, which it lands into)
-  if (b.hop > 0 || b.vy > 0) { b.vy -= 12 * dt; b.hop += b.vy * dt; if (b.hop <= 0) { b.hop = 0; b.vy = 0; if (!frozen(b)) emit('step', b, 0.3); } }
+  // a whistle mid-hop: no more rising, and down fast (from the top of a hop in under 0.3 s), so it is not still moving
+  // after the others have stopped
+  const fz = b !== pracReal && frozen(b);
+  if (fz && b.vy > 0) b.vy = 0;
+  if (b.hop > 0 || b.vy > 0) { b.vy -= (fz ? 30 : 12) * dt; b.hop += b.vy * dt; if (b.hop <= 0) { b.hop = 0; b.vy = 0; if (!frozen(b)) emit('step', b, 0.3); } }
   if (botFrozen(b) && b !== pracReal) { b.speed = 0; b.sprint = 0; return; } // stop: no steps, the faked mission waits
   if (b.fake) { // a mission faked step by step at a person's pace, slipping now and then like one
     const f = b.fake; b.speed = 0; f.beat -= dt;
@@ -919,7 +924,8 @@ function kidsOut() {
 function follow(o: { x: number; y: number; z: number; yaw: number; t: Pose | null }, dt: number) {
   const t = o.t; if (!t) return;
   if (Math.hypot(t.x - o.x, t.z - o.z) > 8) { o.x = t.x; o.y = t.y; o.z = t.z; o.yaw = t.yaw; return; }
-  const a = 1 - Math.exp(-dt * 12); o.x += (t.x - o.x) * a; o.y += (t.y - o.y) * a; o.z += (t.z - o.z) * a;
+  // a body standing still in the network's pose (a frozen santa) settles at once instead of drifting on
+  const a = 1 - Math.exp(-dt * (t.spd === 0 ? 40 : 12)); o.x += (t.x - o.x) * a; o.y += (t.y - o.y) * a; o.z += (t.z - o.z) * a;
   o.yaw += Math.atan2(Math.sin(t.yaw - o.yaw), Math.cos(t.yaw - o.yaw)) * a;
 }
 function sendSnap() {
